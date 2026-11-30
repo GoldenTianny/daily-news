@@ -5,7 +5,8 @@
   python3 tools/market/notes_todo.py --json out.json   # 조사할 종목을 JSON으로 저장(code·name·업종·기존 메모)
 
 - 대상: 최신 기준일에 템플릿 8/8 충족 + 7/8 근접 종목 (tools/etf/minervini.html 차트 카드에 뜨는 종목)
-- 할 일: 메모가 없는 종목(신규) + 메모 날짜(asof)가 STALE_DAYS일보다 오래된 종목(갱신)
+- 할 일: 메모가 없는 종목(신규) + 메모 날짜(asof)가 STALE_DAYS(14)일 이상 지난 종목(갱신)
+  → DB 반영 때마다 조사해 같은 PR로 반영하는 것이 운영 규칙
 - 메모 형식: notes[Acode] = {name, ind, story, good, bad, asof: 'YYYY-MM-DD'}
   · ind 짧은 업종명 · story 성장 스토리(구조적 성장/실적 턴어라운드/이벤트성 구분) · good 호재 · bad 악재 (각 한 줄, 숫자 포함)
   · 조사 뒤 stock_notes.json의 notes를 갱신하고 최상위 updated도 기준일로 바꾼다
@@ -16,7 +17,7 @@ import duckdb
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 NOTES = os.path.join(REPO, 'db', 'market', 'stock_notes.json')
-STALE_DAYS = 7
+STALE_DAYS = 14         # 메모 asof가 기준일보다 14일(2주) 이상 지나면 갱신 대상
 
 
 def todo():
