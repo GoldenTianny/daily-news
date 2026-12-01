@@ -1,5 +1,5 @@
 // 종목 보조 패널 공용 모듈 — 미너비니 차트 모아보기에서 캔들 차트를 옆으로 넘기면 나오는 화면
-//  StockPanels.line(el, o)     최근 1년 수정주가 · 목표주가 컨센서스 · RS 등급 · 와인스타인 RS (ETF 검색기 종목 화면의 선 차트와 같은 구성)
+//  StockPanels.line(el, o)     최근 1년 수정주가 · 목표주가 컨센서스 · RS 등급 · 와인스타인 RS · 12개월 Fwd EPS(아래 칸)
 //  StockPanels.earnings(el, o) 연도별 영업이익·증가율(연도를 누르면 분기) + 연간 영업이익 컨센서스 추이
 // 여러 개를 한 페이지에 그릴 수 있도록 id 없이 컨테이너(el) 안에서만 동작한다.
 (function () {
@@ -50,16 +50,16 @@ css.textContent =
 document.head.appendChild(css);
 
 // ===== 1년 선 차트 =====
-//  o.name · o.date 기준일 · o.price [[d, 종가]] · o.tp [[d, 목표주가]] · o.rs [[d, 등급]] · o.mrs [[d, 값]] (모두 오름차순, 없으면 빈 배열)
+//  o.name · o.date 기준일 · o.price [[d, 종가]] · o.tp [[d, 목표주가]] · o.rs [[d, 등급]] · o.mrs [[d, 값]] · o.feps [[d, 12개월 Fwd EPS]] (모두 오름차순, 없으면 빈 배열)
 function line(el, o) {
   const price = o.price || [], tp = o.tp || [];
-  const rs = o.rs && o.rs.length > 1 ? o.rs : [], mrs = o.mrs && o.mrs.length > 1 ? o.mrs : [];
+  const rs = o.rs && o.rs.length > 1 ? o.rs : [], mrs = o.mrs && o.mrs.length > 1 ? o.mrs : [], feps = o.feps && o.feps.length > 1 ? o.feps : [];
   if (price.length < 2) { el.innerHTML = '<div class="sp-empty">가격 데이터가 없습니다</div>'; return; }
   const from = (parseInt(o.date.slice(0, 4)) - 1) + o.date.slice(4);
   const W = Math.max(300, o.width || el.clientWidth);
-  const MP = mrs.length ? 84 : 0;
-  const H = (o.height || 300) + MP, L = 62, R = (rs.length || mrs.length) ? 32 : 14, T = 16, B = 26;
-  const mainB = H - B - MP;
+  const MP = mrs.length ? 84 : 0, FP = feps.length ? 92 : 0;
+  const H = (o.height || 300) + MP + FP, L = 62, R = (rs.length || mrs.length) ? 32 : 14, T = 16, B = 26;
+  const mainB = H - B - MP - FP;
   const x0 = Date.parse(from), x1 = Date.parse(o.date);
   let vmin = Infinity, vmax = -Infinity;
   for (const [, v] of price) { if (v < vmin) vmin = v; if (v > vmax) vmax = v; }
@@ -101,7 +101,7 @@ function line(el, o) {
   }
   let mrsNow = null;
   if (mrs.length) {                // 와인스타인 RS 패널 — 제로선 위 = 시장을 이기는 중
-    const pT = mainB + 16, pB = H - B - 4, mid = (pT + pB) / 2;
+    const pT = mainB + 16, pB = mainB + MP - 4, mid = (pT + pB) / 2;
     let m = 10; for (const [, v] of mrs) if (Math.abs(v) > m) m = Math.abs(v);
     m = Math.ceil(m / 10) * 10;
     const YM = v => mid - v / m * (pB - pT) / 2;
@@ -116,13 +116,32 @@ function line(el, o) {
       '<text x="' + (L + 4) + '" y="' + (pT - 1) + '" font-size="10" font-weight="700" fill="#8e24aa">와인스타인 RS (0 = 1년 평균)</text>';
   }
 
+  let fepsNow = null, feps90 = null;
+  if (feps.length) {               // 12개월 Fwd EPS 패널 — 증권사 이익 전망의 방향 (오르면 전망 상향)
+    const pT = mainB + MP + 18, pB = H - B - 4;
+    let lo = Infinity, hi = -Infinity;
+    for (const [, v] of feps) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    const fpad = (hi - lo) * 0.1 || Math.abs(hi) * 0.05 || 1;
+    lo -= fpad; hi += fpad;
+    const YE = v => pT + (hi - v) / (hi - lo) * (pB - pT);
+    fepsNow = feps[feps.length - 1][1];
+    const base = atOrBefore(feps, new Date(Date.parse(feps[feps.length - 1][0]) - 90 * 864e5).toISOString().slice(0, 10));
+    if (base != null && base > 0) feps90 = (fepsNow / base - 1) * 100;
+    g += '<line x1="' + L + '" y1="' + (pT - 10) + '" x2="' + (W - R) + '" y2="' + (pT - 10) + '" stroke="#eee"/>';
+    for (const u of [hi - fpad, lo + fpad]) g += '<text x="' + (L - 8) + '" y="' + YE(u).toFixed(1) + '" text-anchor="end" dominant-baseline="middle" font-size="10" fill="#e8590c" opacity="0.8">' + fmt(u) + '</text>';
+    lines += '<path d="' + path(feps, YE) + '" fill="none" stroke="#e8590c" stroke-width="1.8"/>' +
+      '<text x="' + (L + 4) + '" y="' + (pT - 1) + '" font-size="10" font-weight="700" fill="#e8590c">12개월 Fwd EPS(지배)' +
+      (feps90 == null ? '' : ' · 90일 ' + (feps90 >= 0 ? '+' : '') + feps90.toFixed(0) + '%' + (feps90 >= 20 ? ' (+20% 이상)' : '')) + '</text>';
+  }
+
   const last = price[price.length - 1][1], lastTp = tp.length ? tp[tp.length - 1][1] : null;
   const legend = '<span style="color:#3f51b5">&#9644;</span> 수정주가 ' + fmt(last) +
     (tp.length > 1 ? ' &nbsp;<span style="color:#c62828">&#9476;</span> 목표주가 ' + fmt(lastTp) + ' (괴리율 ' + ((lastTp / last - 1) * 100).toFixed(1) + '%)' : ' (목표주가 컨센서스 없음)') +
     (rs.length ? ' &nbsp;<span style="color:#2e7d32">&#9644;</span> RS 등급 <b style="color:' + (rsNow >= 80 ? '#2e7d32' : rsNow >= 50 ? '#666' : '#c62828') + '">' + rsNow + '</b>' : '') +
-    (mrs.length ? ' &nbsp;<span style="color:#8e24aa">&#9644;</span> 와인스타인 RS <b style="color:' + (mrsNow > 0 ? '#8e24aa' : '#999') + '">' + (mrsNow > 0 ? '+' : '') + mrsNow.toFixed(1) + '</b>' : '');
+    (mrs.length ? ' &nbsp;<span style="color:#8e24aa">&#9644;</span> 와인스타인 RS <b style="color:' + (mrsNow > 0 ? '#8e24aa' : '#999') + '">' + (mrsNow > 0 ? '+' : '') + mrsNow.toFixed(1) + '</b>' : '') +
+    (feps.length ? ' &nbsp;<span style="color:#e8590c">&#9644;</span> Fwd EPS ' + fmt(fepsNow) + (feps90 == null ? '' : ' <b style="color:' + (feps90 >= 20 ? '#c62828' : feps90 < 0 ? '#2a5ca8' : '#e8590c') + '">(90일 ' + (feps90 >= 0 ? '+' : '') + feps90.toFixed(0) + '%)</b>') : ' &nbsp;<span style="color:#bbb">(Fwd EPS 컨센서스 없음)</span>');
 
-  el.innerHTML = '<div class="sp-title">' + (o.titleHtml || esc(o.name)) + '<span style="font-weight:500;font-size:12px;color:#888">최근 1년 · 목표주가 · RS</span></div>' +
+  el.innerHTML = '<div class="sp-title">' + (o.titleHtml || esc(o.name)) + '<span style="font-weight:500;font-size:12px;color:#888">최근 1년 · 목표주가 · RS · Fwd EPS</span></div>' +
     '<div class="sp-sub">' + legend + '</div>' +
     '<div class="sp-wrap"><svg viewBox="0 0 ' + W + ' ' + H + '" style="aspect-ratio:' + W + '/' + H + ';height:auto">' + g + lines +
     '<line class="sp-cross" x1="0" y1="' + T + '" x2="0" y2="' + (H - B) + '" stroke="#bbb" stroke-dasharray="2 2" style="display:none"/></svg><div class="sp-tip"></div></div>';
@@ -133,10 +152,10 @@ function line(el, o) {
     if (mx < L || mx > W - R) { tip.style.display = 'none'; cross.style.display = 'none'; return; }
     let best = price[0];
     for (const p of price) if (Math.abs(X(p[0]) - mx) < Math.abs(X(best[0]) - mx)) best = p;
-    const d = best[0], tpv = atOrBefore(tp, d), rsv = rs.length ? atOrBefore(rs, d) : null, mv = mrs.length ? atOrBefore(mrs, d) : null;
+    const d = best[0], tpv = atOrBefore(tp, d), rsv = rs.length ? atOrBefore(rs, d) : null, mv = mrs.length ? atOrBefore(mrs, d) : null, ev = feps.length ? atOrBefore(feps, d) : null;
     cross.setAttribute('x1', X(d)); cross.setAttribute('x2', X(d)); cross.style.display = '';
     tip.innerHTML = d + '<br>수정주가 ' + fmt(best[1]) + '원' + (tpv ? '<br>목표주가 ' + fmt(tpv) + '원' : '') +
-      (rsv != null ? '<br>RS 등급 ' + rsv : '') + (mv != null ? '<br>와인스타인 RS ' + (mv > 0 ? '+' : '') + mv.toFixed(1) : '');
+      (rsv != null ? '<br>RS 등급 ' + rsv : '') + (mv != null ? '<br>와인스타인 RS ' + (mv > 0 ? '+' : '') + mv.toFixed(1) : '') + (ev != null ? '<br>Fwd EPS ' + fmt(ev) + '원' : '');
     tip.style.display = 'block';
     const px = X(d) / W * r.width;
     tip.style.left = Math.max(4, Math.min(px + 12, r.width - tip.offsetWidth - 4)) + 'px';
