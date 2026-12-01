@@ -293,3 +293,15 @@ duckdb.sql("""
 - 조사 목록 저장: `python3 tools/market/notes_todo.py --json 파일.json` (기존 메모 포함)
 - 메모가 없는 종목은 카드에 네이버 업종명과 "성장 스토리 미조사"만 표시
 
+## db/market/feps/ — 12개월 선행 EPS(지배주주) 시계열
+
+원본은 HTS Peer Analysis 배열의 `EPS(Fwd.12M, 지배)` 항목(없으면 `EPS(Fwd.12M)`). `tools/market/build_feps.py`가 열 머리의 Period/Base Date 날짜로 시계열을 만든다(ingest_daily.py 자동 인식). Base Date가 `CPW`처럼 날짜가 아닌 열은 조회 시점 값을 모든 날짜에 복사한 것이라 버린다. **월별** 파일 `YYYY-MM.parquet`.
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `date` / `code` / `name` | | 일자 / 종목코드 / 종목명 |
+| `eps` | DOUBLE | 12개월 선행 EPS(원, 지배주주) — 애널리스트 추정이 있는 종목만 |
+
+- 용도: 매수 제외 예외 — 시총 1조 미만 + 영업이익 컨센 종목도 90일 전 대비 Fwd EPS +20% 이상이면 매수 허용(2025-02~2026-11 돌파 백테스트 47건 +0.68R, 반기 3번 모두 양수). 조회: `node tools/market/feps_change.js 종목명 ...`
+- 2026-11 첫 적재 파일: 2023-12-28 ~ 2026-11-20, 1,024종목
+
