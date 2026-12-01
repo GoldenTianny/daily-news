@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(HERE, 'etf'))
 sys.path.insert(0, os.path.join(HERE, 'market'))
 sys.path.insert(0, os.path.join(HERE, 'study'))
 import build_data, build_market, build_rs, build_high52, build_earnings, build_minervini, build_etf_movers, build_index
-import notes_todo
+import notes_todo, build_feps
 import refresh_prices, build_halt, build_ohlc, build_value, build_flow, build_vcp, build_semi_cycle, build_mrs, build_screen
 
 
@@ -107,7 +107,8 @@ def main():
         ohlc_files = [f for f in files if build_ohlc.is_ohlc_file(f)]
         value_files = [f for f in files if build_value.is_value_file(f)]
         flow_files = [f for f in files if build_flow.is_flow_file(f)]
-        if price_files or halt_files or ohlc_files or value_files or flow_files:
+        feps_files = [f for f in files if build_feps.is_feps_file(f)]
+        if price_files or halt_files or ohlc_files or value_files or flow_files or feps_files:
             print(f"== Peer Analysis 파일 · {', '.join(os.path.basename(f) for f in files)}")
             changed = False
             for f in price_files:
@@ -122,6 +123,9 @@ def main():
             if flow_files:
                 print('[투자자별 순매수대금]')
                 build_flow.build(flow_files)
+            if feps_files:
+                print('[Fwd EPS(12개월 선행, 지배주주)]')
+                build_feps.build(feps_files)
             if ohlc_files:
                 print('[수정 시가·고가·저가]')
                 changed = bool(build_ohlc.build(ohlc_files)) or changed
