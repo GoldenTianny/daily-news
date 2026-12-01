@@ -875,14 +875,14 @@ async function chScan(jobs, onRow) {      // jobs: [[kind, ym]] 를 동시에 3�
   const worker = async () => { while (next < jobs.length) { const [kind, ym] = jobs[next++]; for (const r of await chRows(kind, ym)) onRow(kind, r); } };
   await Promise.all([worker(), worker(), worker()]);
 }
-// 1년 선 차트용: 목표주가 컨센서스 · RS 등급 · 와인스타인 RS · 12개월 Fwd EPS (각 13개월)
+// 1년 선 차트용: 목표주가 컨센서스 · RS 등급 · 와인스타인 RS (각 13개월)
 function loadLineData(d, codes) {
   if (!CH_LINE.has(d)) CH_LINE.set(d, (async () => {
     const from = (parseInt(d.slice(0, 4)) - 1) + d.slice(4);
     const out = new Map();
-    codes.forEach(c => out.set(c, { tp: [], rs: [], mrs: [], feps: [] }));
+    codes.forEach(c => out.set(c, { tp: [], rs: [], mrs: [] }));
     const jobs = [];
-    monthsBack(d, 13).forEach(ym => ['consensus', 'rs', 'mrs', 'feps'].forEach(k => jobs.push([k, ym])));
+    monthsBack(d, 13).forEach(ym => ['consensus', 'rs', 'mrs'].forEach(k => jobs.push([k, ym])));
     await chScan(jobs, (kind, r) => {
       const e = out.get(r.code);
       if (!e) return;
@@ -890,24 +890,26 @@ function loadLineData(d, codes) {
       if (dd < from || dd > d) return;
       if (kind === 'consensus') { if (r.target_price > 0) e.tp.push([dd, r.target_price]); }
       else if (kind === 'rs') e.rs.push([dd, Number(r.rs)]);
-      else if (kind === 'feps') { const v = Number(r.eps); if (Number.isFinite(v)) e.feps.push([dd, v]); }
       else e.mrs.push([dd, Number(r.mrs)]);
     });
     const byDate = (a, b) => a[0] < b[0] ? -1 : 1;
-    for (const e of out.values()) { e.tp.sort(byDate); e.rs.sort(byDate); e.mrs.sort(byDate); e.feps.sort(byDate); }
+    for (const e of out.values()) { e.tp.sort(byDate); e.rs.sort(byDate); e.mrs.sort(byDate); }
     return out;
   })().catch(e => { CH_LINE.delete(d); throw e; }));
   return CH_LINE.get(d);
 }
-// 재무·컨센서스용: 연간 영업이익 컨센서스의 일별 추이 (DB 시작 2024-12부터 기준일까지)
+// 재무·컨센서스용: 연간 영업이익 컨센서스의 일별 추이 + 12개월 Fwd EPS 추이 (DB 시작 2024-12부터 기준일까지)
 function loadConsData(d, codes) {
   if (!CH_CONS.has(d)) CH_CONS.set(d, (async () => {
-    const want = new Set(codes), raw = new Map();     // code -> Map(fy -> [[d, op]])
+    const want = new Set(codes), raw = new Map(), eps = new Map();     // code -> Map(fy -> [[d, op]]) / code -> [[d, eps]]
     const n = Math.max(1, (parseInt(d.slice(0, 4)) - 2024) * 12 + parseInt(d.slice(5, 7)) - 11);
-    await chScan(monthsBack(d, n).map(ym => ['earnings/consensus', ym]), (kind, r) => {
-      if (!want.has(r.code) || r.op == null) return;
+    const ms = monthsBack(d, n);
+    await chScan(ms.map(ym => ['earnings/consensus', ym]).concat(ms.map(ym => ['feps', ym])), (kind, r) => {
+      if (!want.has(r.code)) return;
       const dd = dstr(r.date);
       if (dd > d) return;
+      if (kind === 'feps') { const v = Number(r.eps); if (Number.isFinite(v)) { let e = eps.get(r.code); if (!e) eps.set(r.code, e = []); e.push([dd, v]); } return; }
+      if (r.op == null) return;
       let m = raw.get(r.code); if (!m) raw.set(r.code, m = new Map());
       const fy = Number(r.fy);
       let a = m.get(fy); if (!a) m.set(fy, a = []);
@@ -917,7 +919,12 @@ function loadConsData(d, codes) {
     for (const [code, m] of raw) {
       const byFy = new Map();
       for (const [fy, a] of m) { a.sort((x, y) => x[0] < y[0] ? -1 : 1); if (a.length >= 2) byFy.set(fy, a); }
-      out.set(code, { fys: Array.from(byFy.keys()).sort((x, y) => x - y), byFy: byFy });
+      out.set(code, { fys: Array.from(byFy.keys()).sort((x, y) => x - y), byFy: byFy, feps: [] });
+    }
+    for (const [code, e] of eps) {
+      e.sort((x, y) => x[0] < y[0] ? -1 : 1);
+      if (!out.has(code)) out.set(code, { fys: [], byFy: new Map(), feps: [] });
+      out.get(code).feps = e;
     }
     return out;
   })().catch(e => { CH_CONS.delete(d); throw e; }));
@@ -998,12 +1005,12 @@ function renderPassCharts(passed) {
     return;
   }
 
-  box.innerHTML = srcBar + '<div class="note" style="margin:0 0 12px">최근 150거래일(약 7개월) 일봉입니다. 추세선은 고점·저점을 이어 자동으로 그린 참고선이며, 거래량은 자료가 없어 표시하지 않습니다. 종목명을 누르면 ETF 검색기 종목 화면으로 가고, 차트를 <b>왼쪽으로 쓸어 넘기면</b>(또는 오른쪽 위 탭) 1년 주가·목표주가·RS 차트와 그 아래 12개월 Fwd EPS(증권사 이익 전망) 추이, 한 번 더 넘기면 재무 이력과 컨센서스가 나옵니다. 저장하고 싶은 차트를 오른쪽 <b>사진 저장</b> 칸에 체크해 두었다가 위의 <b>선택한 차트 저장</b>을 누르면 사진(PNG)으로 한꺼번에 저장합니다. 휴대폰에서는 150거래일 전체가 한 화면에 들어오며, 두 손가락으로 화면을 벌리면 확대됩니다. 차트 아래에는 업종·성장 스토리·호재·악재 메모를 붙였습니다(조사한 종목만, 나머지는 업종명).</div>' +
+  box.innerHTML = srcBar + '<div class="note" style="margin:0 0 12px">최근 150거래일(약 7개월) 일봉입니다. 추세선은 고점·저점을 이어 자동으로 그린 참고선이며, 거래량은 자료가 없어 표시하지 않습니다. 종목명을 누르면 ETF 검색기 종목 화면으로 가고, 차트를 <b>왼쪽으로 쓸어 넘기면</b>(또는 오른쪽 위 탭) 1년 주가·목표주가·RS 차트, 한 번 더 넘기면 재무 이력과 컨센서스, 12개월 Fwd EPS 추이가 나옵니다. 저장하고 싶은 차트를 오른쪽 <b>사진 저장</b> 칸에 체크해 두었다가 위의 <b>선택한 차트 저장</b>을 누르면 사진(PNG)으로 한꺼번에 저장합니다. 휴대폰에서는 150거래일 전체가 한 화면에 들어오며, 두 손가락으로 화면을 벌리면 확대됩니다. 차트 아래에는 업종·성장 스토리·호재·악재 메모를 붙였습니다(조사한 종목만, 나머지는 업종명).</div>' +
     '<div class="savebar"><span>&#128247; 선택 <b id="selCnt">0</b>개</span>' +
       '<button type="button" class="sb" id="selAll">전체 선택</button><button type="button" class="sb" id="selNone">선택 해제</button>' +
       '<button type="button" class="sb go" id="selSave" disabled>선택한 차트 저장</button></div>' +
     passed.map((r, i) => '<div class="chbox' + (chSel.has(r.code) ? ' sel' : '') + '" data-i="' + i + '" data-code="' + r.code + '">' +
-      '<div class="chhead"><span class="chtabs"><button type="button" data-s="0" class="on">캔들</button><button type="button" data-s="1">1년 · 목표주가 · RS · EPS</button><button type="button" data-s="2">재무 · 컨센</button></span>' +
+      '<div class="chhead"><span class="chtabs"><button type="button" data-s="0" class="on">캔들</button><button type="button" data-s="1">1년 · 목표주가 · RS</button><button type="button" data-s="2">재무 · 컨센 · EPS</button></span>' +
       '<label class="chk">사진 저장 <input type="checkbox"' + (chSel.has(r.code) ? ' checked' : '') + '></label></div>' +
       '<div class="chslides"><div class="chslide"><div class="chbody"><div class="chwait">' + (i + 1) + '. ' + esc(r.name) + '</div></div></div>' +
       '<div class="chslide"><div class="chwait">불러오는 중&hellip;</div></div><div class="chslide"><div class="chwait">불러오는 중&hellip;</div></div></div>' + noteHtml(r.code) + '</div>').join('');
@@ -1032,9 +1039,9 @@ function renderPassCharts(passed) {
     if (idx === 1) {
       loadLineData(d, allCodes).then(m => {
         if (!slide.isConnected) return;
-        const e = data.get(r.code), x = m.get(r.code) || { tp: [], rs: [], mrs: [], feps: [] };
+        const e = data.get(r.code), x = m.get(r.code) || { tp: [], rs: [], mrs: [] };
         const w = slide.clientWidth;
-        StockPanels.line(slide, { name: r.name, date: d, price: e ? e.price : [], tp: x.tp, rs: x.rs, mrs: x.mrs, feps: x.feps, titleHtml: titleOf(i), width: w, height: w < 500 ? 230 : 320 });
+        StockPanels.line(slide, { name: r.name, date: d, price: e ? e.price : [], tp: x.tp, rs: x.rs, mrs: x.mrs, titleHtml: titleOf(i), width: w, height: w < 500 ? 230 : 320 });
       }).catch(fail);
     } else {
       Promise.all([loadEarnings(), loadConsData(d, allCodes)]).then(([, m]) => {
