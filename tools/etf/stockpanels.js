@@ -1,6 +1,6 @@
 // 종목 보조 패널 공용 모듈 — 미너비니 차트 모아보기에서 캔들 차트를 옆으로 넘기면 나오는 화면
 //  StockPanels.line(el, o)     최근 1년 수정주가 · 목표주가 컨센서스 · RS 등급 · 와인스타인 RS (ETF 검색기 종목 화면의 선 차트와 같은 구성)
-//  StockPanels.earnings(el, o) 연도별 영업이익·증가율(연도를 누르면 분기) + 연간 영업이익 컨센서스 추이
+//  StockPanels.earnings(el, o) 연도별 영업이익·증가율(연도를 누르면 분기) + 연간 영업이익 컨센서스 추이 + 12개월 Fwd EPS 추이
 // 여러 개를 한 페이지에 그릴 수 있도록 id 없이 컨테이너(el) 안에서만 동작한다.
 (function () {
 'use strict';
@@ -204,9 +204,55 @@ function consChart(box, res, width) {
 
 // ===== 재무 이력 + 컨센서스 =====
 //  o.name · o.annual Map(fy -> [영업이익(천원), 'A'|'E']) · o.quarterly Map(fy*10+q -> 영업이익) · o.cons {fys, byFy} (없으면 추이 생략)
+// ===== 12개월 Fwd EPS(지배) 추이 선 차트 =====  feps = [[date, eps]] 오름차순
+//  증권사 이익 전망의 방향 — 오르면 전망 상향. 90일 전 대비 +20% 이상은 매수 제외 예외 기준(db/market/SCHEMA.md feps)
+function fepsChart(box, feps, width) {
+  const W = Math.max(300, width || box.clientWidth), H = 150, L = 66, R = 14, T = 10, B = 26;
+  const x0 = Date.parse(feps[0][0]), x1 = Date.parse(feps[feps.length - 1][0]);
+  let vmin = Infinity, vmax = -Infinity;
+  for (const [, v] of feps) { if (v < vmin) vmin = v; if (v > vmax) vmax = v; }
+  const pad = (vmax - vmin) * 0.1 || Math.abs(vmax) * 0.05 || 1;
+  vmin -= pad; vmax += pad;
+  const X = d => L + (Date.parse(d) - x0) / Math.max(x1 - x0, 1) * (W - L - R);
+  const Y = v => T + (vmax - v) / (vmax - vmin) * (H - T - B);
+  let g = '';
+  for (let i = 0; i <= 2; i++) {
+    const v = vmin + (vmax - vmin) * i / 2, yy = Y(v).toFixed(1);
+    g += '<line x1="' + L + '" y1="' + yy + '" x2="' + (W - R) + '" y2="' + yy + '" stroke="#eee"/>' +
+      '<text x="' + (L - 8) + '" y="' + yy + '" text-anchor="end" dominant-baseline="middle" font-size="10" fill="#999">' + fmt(v) + '</text>';
+  }
+  const a = new Date(x0), b = new Date(x1);
+  for (let y = a.getUTCFullYear(), m = a.getUTCMonth(); y < b.getUTCFullYear() || (y === b.getUTCFullYear() && m <= b.getUTCMonth()); m === 11 ? (y++, m = 0) : m++) {
+    if (m % 3 !== 0) continue;
+    const d = y + '-' + String(m + 1).padStart(2, '0') + '-01', t = Date.parse(d);
+    if (t < x0 || t > x1) continue;
+    g += '<text x="' + X(d).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="10" fill="#999">' + d.slice(2, 7).replace('-', '.') + '</text>';
+  }
+  g += '<path d="' + feps.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('') + '" fill="none" stroke="#e8590c" stroke-width="1.8"/>';
+  const last = feps[feps.length - 1], base = atOrBefore(feps, new Date(Date.parse(last[0]) - 90 * 864e5).toISOString().slice(0, 10));
+  const ch = base != null && base > 0 ? (last[1] / base - 1) * 100 : null;
+  const lg = '<b style="color:#e8590c">&#9644; 12개월 Fwd EPS</b> ' + fmt(last[1]) + '원' +
+    (ch == null ? '' : ' &nbsp;90일 <b style="color:' + (ch >= 20 ? '#c62828' : ch < 0 ? '#2a5ca8' : '#e8590c') + '">' + (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%</b>' + (ch >= 20 ? ' (+20% 이상)' : ''));
+  box.innerHTML = '<div class="sp-sub" style="color:#666;margin:10px 0 4px">' + lg + '</div><div class="sp-wrap"><svg viewBox="0 0 ' + W + ' ' + H + '" style="aspect-ratio:' + W + '/' + H + ';height:auto">' + g +
+    '<line class="sp-cross" x1="0" y1="' + T + '" x2="0" y2="' + (H - B) + '" stroke="#bbb" stroke-dasharray="2 2" style="display:none"/></svg><div class="sp-tip"></div></div>';
+  const svg = box.querySelector('svg'), tip = box.querySelector('.sp-tip'), cross = box.querySelector('.sp-cross');
+  svg.addEventListener('mousemove', ev => {
+    const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) / r.width * W;
+    if (mx < L || mx > W - R) { tip.style.display = 'none'; cross.style.display = 'none'; return; }
+    let bp = feps[0];
+    for (const p of feps) if (Math.abs(X(p[0]) - mx) < Math.abs(X(bp[0]) - mx)) bp = p;
+    cross.setAttribute('x1', X(bp[0])); cross.setAttribute('x2', X(bp[0])); cross.style.display = '';
+    tip.innerHTML = bp[0] + '<br>Fwd EPS ' + fmt(bp[1]) + '원';
+    tip.style.display = 'block';
+    tip.style.left = Math.max(4, Math.min(X(bp[0]) / W * r.width + 12, r.width - tip.offsetWidth - 4)) + 'px';
+    tip.style.top = '4px';
+  });
+  svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; cross.style.display = 'none'; });
+}
+
 function earnings(el, o) {
   const a = o.annual, q = o.quarterly;
-  const head = '<div class="sp-title">' + (o.titleHtml || esc(o.name)) + '<span style="font-weight:500;font-size:12px;color:#888">재무 이력 · 컨센서스</span></div>';
+  const head = '<div class="sp-title">' + (o.titleHtml || esc(o.name)) + '<span style="font-weight:500;font-size:12px;color:#888">재무 이력 · 컨센서스 · Fwd EPS</span></div>';
   if (!a || !a.size) { el.innerHTML = head + '<div class="sp-empty">영업이익 데이터가 없습니다</div>'; return; }
   const fys = Array.from(a.keys()).sort((x, y) => x - y);
   // 진행 중인 해(마지막 확정 연도 + 1): 발표된 분기까지의 누적 실적 — 컨센서스 E 행 바로 앞에 표시
@@ -234,14 +280,16 @@ function earnings(el, o) {
   }
   if (!ytdDone) rows += ytd;                       // 컨센서스(E)가 없는 종목은 맨 아래
   const partial = !!ytd;
-  const hasCons = o.cons && o.cons.fys && o.cons.fys.length;
+  const hasCons = o.cons && o.cons.fys && o.cons.fys.length, feps = o.cons && o.cons.feps && o.cons.feps.length > 1 ? o.cons.feps : null;
   el.innerHTML = head +
     '<div class="sp-sub">영업이익(억원) · 증가율은 전년 대비 · E = 컨센서스 · 연도를 누르면 분기 실적' +
       (partial ? '<br>' + nextFy + ' ' + lbl + ' = 올해 발표된 분기까지의 누적 실적 · 증가율은 전년 같은 분기 누적 대비' : '') + '</div>' +
     '<div class="sp-cols"><div><table class="sp-earn">' + rows + '</table></div>' +
     '<div>' + (hasCons ? '<div class="sp-cons"></div><div class="sp-sub" style="margin-top:4px">연간 영업이익 컨센서스 추이 · 괄호는 첫 관측일 대비 변화</div>'
-      : '<div class="sp-empty">컨센서스 추이가 없습니다 (애널리스트 커버리지 없음)</div>') + '</div></div>';
+      : '<div class="sp-empty">컨센서스 추이가 없습니다 (애널리스트 커버리지 없음)</div>') +
+      (feps ? '<div class="sp-feps"></div><div class="sp-sub" style="margin-top:4px">12개월 선행 EPS(지배주주) · 오르면 증권사 이익 전망 상향 · 90일 +20% 이상은 매수 제외 예외 기준</div>' : '') + '</div></div>';
   if (hasCons) { const box = el.querySelector('.sp-cons'); consChart(box, o.cons, box.clientWidth || 0); }
+  if (feps) { const box = el.querySelector('.sp-feps'); fepsChart(box, feps, box.clientWidth || 0); }
   el.querySelector('.sp-earn').addEventListener('click', ev => {
     const tr = ev.target.closest('tr.yrow');
     if (!tr) return;
