@@ -214,6 +214,13 @@
   .earn-tbl tr.qrow td.chev { font-size: 10px; color: #c0c6de; }
 
   /* 종목 차트 (수정주가 vs 목표주가) */
+  /* 종목 메모: 업종 · 성장 스토리 · 호재 · 악재 (db/market/stock_notes.json — 미너비니 차트 모아보기와 같은 내용) */
+  .note-card { margin: 0 0 16px; padding: 12px 14px; background: #f7f8fc; border-radius: 10px; font-size: 13.5px; line-height: 1.65; color: #37474f; }
+  .note-card .ttl { font-weight: 700; font-size: 14px; color: #1a237e; margin-bottom: 4px; }
+  .note-card .ind { display: inline-block; padding: 1px 9px; margin-right: 6px; border-radius: 999px; background: #e8eaf6; color: #283593; font-weight: 700; font-size: 12px; }
+  .note-card .st { font-weight: 600; color: #1a237e; }
+  .note-card .g { color: #c62828; font-weight: 700; } .note-card .b { color: #1565c0; font-weight: 700; }
+  .note-card .asof { display: block; margin-top: 4px; text-align: right; font-size: 11.5px; color: #90a4ae; }
   .chart-card {
     background: white; border-radius: 12px; padding: 16px 20px 12px;
     box-shadow: 0 1px 6px rgba(0,0,0,0.08); margin-bottom: 20px;
@@ -362,6 +369,7 @@
   <div id="breadcrumb" class="breadcrumb" style="display:none"></div>
   <div id="statsArea" style="display:none" class="stats"></div>
   <div id="chartArea" style="display:none"></div>
+  <div id="noteArea" style="display:none"></div>
   <div id="earnArea" style="display:none"></div>
 
   <div class="result-section" id="resultSection">
@@ -784,6 +792,7 @@ function showStockChart(name) {
     if (!currentView || currentView.type !== 'stock' || currentView.name !== name) return;
     drawChart(name, Object.assign({ rs: rs, mrs: mrs }, s), ohlc, pre);
   });
+  showNotes(name);
   showEarnings(name);
 }
 
@@ -879,6 +888,32 @@ function hideStockChart() {
   chartArea.innerHTML = '';
   earnArea.style.display = 'none';
   earnArea.innerHTML = '';
+  noteArea.style.display = 'none';
+  noteArea.innerHTML = '';
+}
+
+// ===== 종목 메모: 업종 · 성장 스토리 · 호재 · 악재 (db/market/stock_notes.json, 미너비니 템플릿 종목 위주로 조사) =====
+const noteArea = document.getElementById('noteArea');
+let NOTES_P = null;
+function showNotes(name) {
+  const tok = chartToken;
+  noteArea.style.display = 'none';
+  noteArea.innerHTML = '';
+  if (!NOTES_P) NOTES_P = fetch('/db/market/stock_notes.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => { NOTES_P = null; return null; });
+  NOTES_P.then(j => {
+    if (!j || tok !== chartToken || !currentView || currentView.type !== 'stock' || currentView.name !== name) return;
+    const n = Object.values(j.notes || {}).find(x => x && x.name === name);
+    if (!n) return;                                  // 조사하지 않은 종목은 카드 생략
+    const ok = v => v && v !== '—';
+    let h = '<div class="note-card"><div class="ttl">&#128221; 성장 스토리 · 호재 · 악재</div>' + (ok(n.ind) ? '<span class="ind">' + escHtml(n.ind) + '</span>' : '');
+    if (ok(n.story)) h += '<span class="st">' + escHtml(n.story) + '</span>';
+    if (ok(n.good)) h += '<br><span class="g">호재</span> ' + escHtml(n.good);
+    if (ok(n.bad)) h += '<br><span class="b">악재</span> ' + escHtml(n.bad);
+    const asof = n.asof || String(j.updated || '').slice(0, 10);
+    if (asof) h += '<span class="asof">' + escHtml(asof.slice(5).replace('-', '/')) + ' 업데이트</span>';
+    noteArea.innerHTML = h + '</div>';
+    noteArea.style.display = '';
+  });
 }
 
 // ===== 연도별 영업이익 증가율 (db/market/earnings) =====
