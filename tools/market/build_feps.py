@@ -10,7 +10,8 @@
 - 용도: 매수 제외 규칙 예외 판단 — 시총 1조 미만 + 영업이익 컨센 종목이라도 90일 전 대비 Fwd EPS +20% 이상이면 매수 허용
   (2025-02~2026-11 52주 신고가 돌파 백테스트: 해당 47건 거래당 +0.68R, 반기 3번 모두 양수 / 나머지 마이너스)
     node tools/market/feps_change.js 종목명 ...   # 90일 변화율 조회
-실행: python3 tools/market/build_feps.py <파일.xlsx> [...]   (ingest_daily.py가 시트 구조로 자동 인식)
+- 일일 파일 '수정주가, 목표주가' 시트의 Fwd EPS 열(Base Date 'CPD')은 build_snapshot()으로 1일치 병합 (ingest_daily 6단계)
+실행: python3 tools/market/build_feps.py <파일.xlsx> [...] [--cpd=YYYY-MM-DD]   (ingest_daily.py가 시트 구조로 자동 인식)
 """
 import sys, os, re, glob, numbers, datetime
 import openpyxl
@@ -39,8 +40,9 @@ def _date_of(*vals):
     return None
 
 
-def date_columns(rows):
-    """-> (code_hdr, [(열 번호, 날짜)]) — 지배 항목 열이 있으면 그것만, 없으면 연결 항목. 날짜 없는 열(CPW 등)은 제외"""
+def date_columns(rows, cpd_date=None):
+    """-> (code_hdr, [(열 번호, 날짜)]) — 지배 항목 열이 있으면 그것만, 없으면 연결 항목. 날짜 없는 열(CPW 등)은 제외.
+    cpd_date를 주면 Base Date가 'CPD'·'CPD-1TD' 같은 열을 그 날짜로 쓴다 (받은 시각 기준 상대 날짜라 확인한 경우에만)"""
     hdr, code_hdr = _header(rows)
     if code_hdr is None:
         return None, []
@@ -53,6 +55,9 @@ def date_columns(rows):
             if str(item[c] or '').strip() != label:
                 continue
             b = base[c] if c < len(base) else None
+            if cpd_date and re.fullmatch(r'CPD(-\d+(TD)?)?', str(b or '').strip()):
+                cols.append((c, cpd_date))
+                continue
             if b not in (None, '') and _date_of(b) is None:
                 continue                    # Base Date 'CPW' 등: 조회 시점 값을 복사한 열 — 시계열 아님
             d = _date_of(b, period[c] if c < len(period) else None)
@@ -74,13 +79,13 @@ def is_feps_file(xlsx_path):
     return False
 
 
-def parse(xlsx_path):
+def parse(xlsx_path, cpd_date=None):
     import pandas as pd
     wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
     best = []
     for ws in wb.worksheets:
         rows = list(ws.iter_rows(values_only=True))
-        code_hdr, cols = date_columns(rows)
+        code_hdr, cols = date_columns(rows, cpd_date)
         if not cols:
             continue
         out = []
@@ -127,18 +132,50 @@ def write(df):
     return n_new
 
 
-def build(xlsx_paths):
+def build(xlsx_paths, cpd_date=None):
+    """cpd_date(YYYY-MM-DD): 'CPD'/'CPD-1TD' 열을 이 날짜로 적재 (기본은 제외)"""
     if isinstance(xlsx_paths, str):
         xlsx_paths = [xlsx_paths]
+    if isinstance(cpd_date, str):
+        cpd_date = datetime.date.fromisoformat(cpd_date)
     import pandas as pd
-    frames = [d for d in (parse(f) for f in xlsx_paths) if not d.empty]
+    frames = [d for d in (parse(f, cpd_date) for f in xlsx_paths) if not d.empty]
     if not frames:
         print('SKIP: Fwd EPS 날짜별 데이터 없음 (Base Date가 CPW뿐인 시트는 시계열이 아님)')
         return False
     return write(pd.concat(frames).drop_duplicates(KEYS, keep='last')) > 0
 
 
+def build_snapshot(xlsx_path, date_key):
+    """일일 파일('수정주가, 목표주가' 시트)의 Fwd EPS 열(Base Date 'CPD') -> 기준일 1일치 병합. 열이 없으면 건너뜀"""
+    import pandas as pd
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    d = datetime.date.fromisoformat(date_key)
+    out = []
+    for ws in wb.worksheets:
+        rows = list(ws.iter_rows(values_only=True))
+        hdr, code_hdr = _header(rows)
+        if code_hdr is None or 'Base Date' not in hdr:
+            continue
+        item, base = rows[code_hdr], rows[hdr['Base Date']]
+        col = next((c for lab in LABELS for c in range(3, len(item))
+                    if str(item[c] or '').strip() == lab and re.fullmatch(r'CPD(-\d+)?', str(base[c] or '').strip())), None)
+        if col is None:
+            continue
+        for r in rows[code_hdr + 1:]:
+            code = str(r[0] or '').strip()
+            v = r[col] if col < len(r) else None
+            if code.startswith('A') and isinstance(v, numbers.Number):
+                out.append((d, code, clean_name(r[1]), float(v)))
+    if not out:
+        print('SKIP: Fwd EPS 열 없음')
+        return False
+    write(pd.DataFrame(out, columns=KEYS + ['name', 'eps']).drop_duplicates(KEYS, keep='last'))
+    return True
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    build(sys.argv[1:])
+    cpd = next((a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--cpd=')), None)
+    build([a for a in sys.argv[1:] if not a.startswith('--')], cpd)
