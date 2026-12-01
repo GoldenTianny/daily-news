@@ -125,7 +125,7 @@ def main():
                 build_flow.build(flow_files)
             if feps_files:
                 print('[Fwd EPS(12개월 선행, 지배주주)]')
-                build_feps.build(feps_files)
+                build_feps.build(feps_files, dates[0] if dates else None)   # 날짜 인자 = CPD 계열 열의 날짜
             if ohlc_files:
                 print('[수정 시가·고가·저가]')
                 changed = bool(build_ohlc.build(ohlc_files)) or changed
@@ -180,9 +180,10 @@ def main():
         build_flow.build_snapshot(xlsx, date_key)    # 투자자별 순매수대금 열이 있을 때만
     else:
         print('SKIP: 스냅샷 시트 없음 (구형 파일)')
-    print('[6/14] 영업이익 컨센서스')
+    print('[6/14] 영업이익 컨센서스 · Fwd EPS')
     if snap:
         build_earnings.build_daily(xlsx, date_key)
+        build_feps.build_snapshot(xlsx, date_key)     # Fwd EPS 열이 있을 때만
     else:
         print('SKIP: 스냅샷 시트 없음 (구형 파일)')
     print('[7/14] RS 등급')
