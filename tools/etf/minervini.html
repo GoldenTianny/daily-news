@@ -113,6 +113,7 @@
   }
   .viewbar { margin-top: -4px; }
   .chbox { border: 1px solid #e8eaf2; border-radius: 10px; padding: 12px 14px 8px; margin-bottom: 12px; background: #fff; }
+  .chsec { font-size: 15px; color: #1a237e; margin: 18px 0 10px; padding-bottom: 6px; border-bottom: 2px solid #e8eaf6; }
   .chbox .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: #3f51b5; cursor: pointer; user-select: none; }
   .chhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 8px; }
   .chtabs { display: inline-flex; gap: 4px; }
@@ -807,7 +808,7 @@ function fillNotes() {
   document.querySelectorAll('.chnote[data-note]').forEach(el => { const t = document.createElement('div'); t.innerHTML = noteHtml(el.dataset.note); const nn = t.firstChild; if (nn) el.replaceWith(nn); else el.remove(); });
 }
 const chSel = new Set();         // 일괄 저장용으로 체크한 종목코드 (기준일이 바뀌면 비움)
-let chSrc = 'pass';              // 차트로 볼 목록: pass 템플릿 충족 / cs CANSLIM / vcp VCP 베이스 / near 근접(7/8)
+let chSrc = 'all';               // 차트로 볼 목록: all 충족+근접 / pass 템플릿 충족 / cs CANSLIM / vcp VCP 베이스 / near 근접(7/8)
 let chSelDate = null, chReady = null, chDrawOne = null, chShowSlide = null, chFitObs = null;
 function chFit(sl) {              // 넘김 영역의 높이를 현재 장의 높이로
   if (!sl.clientWidth) return;
@@ -964,10 +965,11 @@ function renderPassCharts(passed) {
     if (chSrc === 'vcp') vs.forEach(v => tag.set(v.code, (vcpTf === 'D' ? '일봉' : '주봉') + ' VCP ' + (v.tier === 'fit' ? '완성' : '형성 중') +
       ' · 피벗까지 ' + (v.dist >= 0 ? '+' : '') + v.dist.toFixed(1) + '%'));
   }
-  if (chSrc === 'near') lists.near.forEach(r => tag.set(r.code, '7/8 · 부족: ' + COND.filter((c, k) => !(Number(r.flags) & (1 << k))).join(', ')));
-  const tagOf = r => tag.get(r.code) || (r.passed ? '연속 ' + r.streak + '일' : '7/8 충족');
+  lists.all = lists.pass.concat(lists.near);        // 충족 종목 다음에 근접 종목을 이어서
+  if (chSrc === 'near' || chSrc === 'all') lists.near.forEach(r => tag.set(r.code, '7/8 · 부족: ' + COND.filter((c, k) => !(Number(r.flags) & (1 << k))).join(', ')));
+  const tagOf = r => tag.get(r.code) || (r.passed ? '8/8 충족 · 연속 ' + r.streak + '일' : '7/8 충족');
   const srcBar = '<div class="toolbar" style="margin:0 0 10px"><span class="muted" style="font-size:12.5px">차트로 볼 목록</span>' +
-    [['pass', '템플릿 충족'], ['cs', 'CANSLIM'], ['vcp', 'VCP 베이스'], ['near', '근접 7/8']].map(([k, t]) =>
+    [['all', '충족 + 근접'], ['pass', '템플릿 충족'], ['cs', 'CANSLIM'], ['vcp', 'VCP 베이스'], ['near', '근접 7/8']].map(([k, t]) =>
       '<button type="button" class="chip' + (chSrc === k ? ' on' : '') + '" data-src="' + k + '">' + t + ' ' + lists[k].length + '</button>').join('') + '</div>';
   passed = lists[chSrc];
   const key = d + '|' + member + '|' + chSrc + vcpTf + '|' + [lists.pass, lists.cs, lists.vcp, lists.near].map(l => l.length).join('/') + '|' +
@@ -1009,7 +1011,9 @@ function renderPassCharts(passed) {
     '<div class="savebar"><span>&#128247; 선택 <b id="selCnt">0</b>개</span>' +
       '<button type="button" class="sb" id="selAll">전체 선택</button><button type="button" class="sb" id="selNone">선택 해제</button>' +
       '<button type="button" class="sb go" id="selSave" disabled>선택한 차트 저장</button></div>' +
-    passed.map((r, i) => '<div class="chbox' + (chSel.has(r.code) ? ' sel' : '') + '" data-i="' + i + '" data-code="' + r.code + '">' +
+    passed.map((r, i) => (chSrc === 'all' && (i === 0 || i === lists.pass.length) ?
+        '<h3 class="chsec">' + (r.passed ? '&#9989; 템플릿 충족 (8/8) ' + lists.pass.length + '개' : '&#128064; 근접 (7/8) ' + lists.near.length + '개 · 조건 하나만 부족') + '</h3>' : '') +
+      '<div class="chbox' + (chSel.has(r.code) ? ' sel' : '') + '" data-i="' + i + '" data-code="' + r.code + '">' +
       '<div class="chhead"><span class="chtabs"><button type="button" data-s="0" class="on">캔들</button><button type="button" data-s="1">1년 · 목표주가 · RS</button><button type="button" data-s="2">재무 · 컨센 · EPS</button></span>' +
       '<label class="chk">사진 저장 <input type="checkbox"' + (chSel.has(r.code) ? ' checked' : '') + '></label></div>' +
       '<div class="chslides"><div class="chslide"><div class="chbody"><div class="chwait">' + (i + 1) + '. ' + esc(r.name) + '</div></div></div>' +
