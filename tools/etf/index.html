@@ -374,6 +374,7 @@
   <div id="capArea" style="display:none"></div>
   <div id="noteArea" style="display:none"></div>
   <div id="earnArea" style="display:none"></div>
+  <div id="fepsArea" style="display:none"></div>
 
   <div class="result-section" id="resultSection">
     <div id="introArea">
@@ -401,6 +402,7 @@
 <script src="/assets/auth-config.js"></script>
 <script src="/assets/auth.js"></script>
 <script src="hyparquet.min.js"></script>
+<script src="stockpanels.js"></script>
 <script src="candle.js"></script>
 <script>
 // ===== STATE =====
@@ -711,7 +713,7 @@ function monthsList(date, n) {
   return out;
 }
 
-const DB_DIR = { p: 'price', c: 'consensus', r: 'rs', e: 'earnings/consensus', m: 'mrs', s: 'screen', o: 'ohlc', k: 'mcap' };
+const DB_DIR = { p: 'price', c: 'consensus', r: 'rs', e: 'earnings/consensus', m: 'mrs', s: 'screen', o: 'ohlc', k: 'mcap', f: 'feps' };
 async function readMonth(kind, mo) {
   const key = kind + '|' + mo;
   let buf = FILE_BUFS.get(key);
@@ -798,6 +800,7 @@ function showStockChart(name) {
   showCap(name);
   showNotes(name);
   showEarnings(name);
+  showFeps(name);
 }
 
 // 오닐식 RS 등급(1~99) 시계열 — db/market/rs (일반 종목 모집단 대비 백분위, ETF도 같은 분포로 등급)
@@ -896,6 +899,8 @@ function hideStockChart() {
   noteArea.innerHTML = '';
   capArea.style.display = 'none';
   capArea.innerHTML = '';
+  fepsArea.style.display = 'none';
+  fepsArea.innerHTML = '';
 }
 
 // ===== 시가총액 한 줄 (db/market/mcap, 기준일 이하 가장 가까운 날) =====
@@ -918,6 +923,32 @@ function showCap(name) {
     if (!c || tok !== chartToken || !currentView || currentView.type !== 'stock' || currentView.name !== name) return;
     capArea.innerHTML = '<div class="cap-line">시가총액 <b>' + fmtCapW(c[1]) + '</b> <span>' + c[0].slice(5).replace('-', '/') + ' 기준</span></div>';
     capArea.style.display = '';
+  }).catch(() => {});
+}
+
+// ===== 12개월 Fwd EPS 추이 (db/market/feps, 최근 1년) — 그리기는 stockpanels.js 의 StockPanels.feps =====
+const fepsArea = document.getElementById('fepsArea');
+function showFeps(name) {
+  const tok = chartToken;
+  const from = (parseInt(currentDate.slice(0, 4)) - 1) + currentDate.slice(4);
+  (async () => {
+    const out = [];
+    await Promise.all(monthsList(currentDate, 13).map(async mo => {
+      for (const r of await readMonth('f', mo)) {
+        if (r.name !== name || r.eps == null || !isFinite(r.eps)) continue;
+        const d = (r.date instanceof Date) ? r.date.toISOString().slice(0, 10) : String(r.date).slice(0, 10);
+        if (d >= from && d <= currentDate) out.push([d, Number(r.eps)]);
+      }
+    }));
+    return out.sort((a, b) => a[0] < b[0] ? -1 : 1);
+  })().then(f => {
+    if (tok !== chartToken || !currentView || currentView.type !== 'stock' || currentView.name !== name) return;
+    if (f.length < 2 || !window.StockPanels || !StockPanels.feps) return;   // 증권사 전망이 없는 종목은 생략
+    fepsArea.innerHTML = '<div class="chart-card"><div class="chart-title">&#128200; 12개월 Fwd EPS 추이 &middot; 최근 1년</div><div class="feps-box"></div>' +
+      '<div class="chart-sub" style="margin-top:4px">증권사들이 예상하는 앞으로 12개월 주당순이익(지배주주). 선이 오르면 이익 전망이 올라가는 중이에요.</div></div>';
+    fepsArea.style.display = '';
+    const box = fepsArea.querySelector('.feps-box');
+    StockPanels.feps(box, f, box.clientWidth || 0);
   }).catch(() => {});
 }
 

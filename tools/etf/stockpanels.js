@@ -310,5 +310,5 @@ function earnings(el, o) {
   });
 }
 
-window.StockPanels = { line: line, earnings: earnings };
+window.StockPanels = { line: line, earnings: earnings, feps: fepsChart };
 })();
