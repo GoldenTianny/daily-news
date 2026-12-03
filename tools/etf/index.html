@@ -220,6 +220,19 @@
   .note-card .ind { display: inline-block; padding: 1px 9px; margin-right: 6px; border-radius: 999px; background: #e8eaf6; color: #283593; font-weight: 700; font-size: 12px; }
   .note-card .st { font-weight: 600; color: #1a237e; }
   .note-card .g { color: #c62828; font-weight: 700; } .note-card .b { color: #1565c0; font-weight: 700; }
+  .cap-card { margin: 0 0 16px; padding: 12px 14px; background: #fff; border: 1px solid #e3e7f0; border-radius: 10px; font-size: 13px; color: #37474f; }
+  .cap-card .ttl { font-weight: 700; font-size: 14px; color: #1a237e; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cap-card .big { font-size: 20px; font-weight: 800; color: #1a237e; font-variant-numeric: tabular-nums; }
+  .cap-card .tag { font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid #c5cae9; color: #3949ab; }
+  .cap-card .tag.lo { border-color: #ffcc80; color: #e65100; }
+  .cap-card .chg { display: flex; gap: 14px; flex-wrap: wrap; margin: 4px 0 6px; font-size: 12.5px; }
+  .cap-card .chg b { font-variant-numeric: tabular-nums; } .cap-card .up { color: #c62828; } .cap-card .dn { color: #1565c0; }
+  .cap-card svg { display: block; width: 100%; height: auto; }
+  .cap-card table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
+  .cap-card th, .cap-card td { padding: 4px 6px; border-bottom: 1px solid #eef1f5; text-align: right; font-variant-numeric: tabular-nums; }
+  .cap-card th:first-child, .cap-card td:first-child { text-align: left; }
+  .cap-card .more { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid #c5cae9; background: #fff; color: #3949ab; cursor: pointer; margin-left: auto; }
+  .cap-card .tblwrap { max-height: 260px; overflow-y: auto; }
   .note-card .asof { display: block; margin-top: 4px; text-align: right; font-size: 11.5px; color: #90a4ae; }
   .chart-card {
     background: white; border-radius: 12px; padding: 16px 20px 12px;
@@ -369,6 +382,7 @@
   <div id="breadcrumb" class="breadcrumb" style="display:none"></div>
   <div id="statsArea" style="display:none" class="stats"></div>
   <div id="chartArea" style="display:none"></div>
+  <div id="capArea" style="display:none"></div>
   <div id="noteArea" style="display:none"></div>
   <div id="earnArea" style="display:none"></div>
 
@@ -708,7 +722,7 @@ function monthsList(date, n) {
   return out;
 }
 
-const DB_DIR = { p: 'price', c: 'consensus', r: 'rs', e: 'earnings/consensus', m: 'mrs', s: 'screen', o: 'ohlc' };
+const DB_DIR = { p: 'price', c: 'consensus', r: 'rs', e: 'earnings/consensus', m: 'mrs', s: 'screen', o: 'ohlc', k: 'mcap' };
 async function readMonth(kind, mo) {
   const key = kind + '|' + mo;
   let buf = FILE_BUFS.get(key);
@@ -792,6 +806,7 @@ function showStockChart(name) {
     if (!currentView || currentView.type !== 'stock' || currentView.name !== name) return;
     drawChart(name, Object.assign({ rs: rs, mrs: mrs }, s), ohlc, pre);
   });
+  showCap(name);
   showNotes(name);
   showEarnings(name);
 }
@@ -890,6 +905,65 @@ function hideStockChart() {
   earnArea.innerHTML = '';
   noteArea.style.display = 'none';
   noteArea.innerHTML = '';
+  capArea.style.display = 'none';
+  capArea.innerHTML = '';
+}
+
+// ===== 일자별 시가총액 (db/market/mcap) — 기본 최근 3개월, '1년 보기'를 누르면 13개월 =====
+const capArea = document.getElementById('capArea');
+const fmtCapW = v => v >= 1e12 ? (v / 1e12).toFixed(v >= 1e14 ? 0 : 2) + '조' : Math.round(v / 1e8).toLocaleString() + '억';
+async function loadCapSeries(name, months) {
+  const key = 'K:' + name + '|' + currentDate + '|' + months;
+  if (SERIES_CACHE.has(key)) return SERIES_CACHE.get(key);
+  const out = [];
+  await Promise.all(monthsList(currentDate, months).map(async mo => {
+    for (const r of await readMonth('k', mo)) {
+      if (r.name !== name) continue;
+      const d = (r.date instanceof Date) ? r.date.toISOString().slice(0, 10) : String(r.date).slice(0, 10);
+      if (d <= currentDate && r.mcap > 0) out.push([d, Number(r.mcap)]);
+    }
+  }));
+  out.sort((a, b) => a[0] < b[0] ? -1 : 1);
+  SERIES_CACHE.set(key, out);
+  return out;
+}
+function capSvg(ser) {
+  const W = 640, H = 130, L = 4, R = 64, T = 8, B = 20;
+  const vs = ser.map(x => x[1]), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.08 || hi * 0.02;
+  const y0 = lo - pad, y1 = hi + pad, n = ser.length;
+  const X = i => L + (W - L - R) * (n === 1 ? 1 : i / (n - 1)), Y = v => T + (H - T - B) * (1 - (v - y0) / (y1 - y0));
+  let path = ''; ser.forEach((x, i) => { path += (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(x[1]).toFixed(1); });
+  let g = '';
+  [y1 - pad, (y0 + y1) / 2, y0 + pad].forEach(v => { g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#eef1f5"/><text x="' + (W - R + 4) + '" y="' + (Y(v) + 4).toFixed(1) + '" font-size="11" fill="#90a4ae">' + fmtCapW(v) + '</text>'; });
+  const tr = 1e12; if (tr > y0 && tr < y1) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(tr).toFixed(1) + '" y2="' + Y(tr).toFixed(1) + '" stroke="#e65100" stroke-dasharray="4 3"/><text x="' + (L + 2) + '" y="' + (Y(tr) - 3).toFixed(1) + '" font-size="10.5" fill="#e65100">1조</text>';
+  const lab = i => '<text x="' + X(i).toFixed(1) + '" y="' + (H - 4) + '" font-size="11" fill="#90a4ae" text-anchor="' + (i ? 'end' : 'start') + '">' + ser[i][0].slice(2).replace(/-/g, '/') + '</text>';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="일자별 시가총액">' + g + '<path d="' + path + '" fill="none" stroke="#3949ab" stroke-width="1.8"/>' +
+    '<circle cx="' + X(n - 1).toFixed(1) + '" cy="' + Y(vs[n - 1]).toFixed(1) + '" r="3" fill="#3949ab"/>' + lab(0) + lab(n - 1) + '</svg>';
+}
+function showCap(name, months) {
+  months = months || 3;
+  const tok = chartToken;
+  loadCapSeries(name, months).then(ser => {
+    if (tok !== chartToken || !currentView || currentView.type !== 'stock' || currentView.name !== name) return;
+    if (!ser.length) { capArea.style.display = 'none'; return; }
+    const last = ser[ser.length - 1][1];
+    const ago = k => { const i = ser.length - 1 - k; return i >= 0 ? ser[i][1] : null; };
+    const chg = (v, lbl) => v ? '<span>' + lbl + ' <b class="' + (last >= v ? 'up' : 'dn') + '">' + (last >= v ? '+' : '') + ((last / v - 1) * 100).toFixed(1) + '%</b></span>' : '';
+    let rows = '';
+    for (let i = ser.length - 1; i >= 0; i--) {
+      const p = i > 0 ? ser[i - 1][1] : null, c = p ? ser[i][1] / p - 1 : null;
+      rows += '<tr><td>' + ser[i][0] + '</td><td>' + fmtCapW(ser[i][1]) + '</td><td class="' + (c == null ? '' : c >= 0 ? 'up' : 'dn') + '">' + (c == null ? '–' : (c >= 0 ? '+' : '') + (c * 100).toFixed(2) + '%') + '</td></tr>';
+    }
+    capArea.innerHTML = '<div class="cap-card"><div class="ttl">&#127970; 시가총액 <span class="big">' + fmtCapW(last) + '</span>' +
+      '<span class="tag' + (last >= 1e12 ? '' : ' lo') + '">' + (last >= 1e12 ? '1조 이상' : '1조 미만') + '</span>' +
+      '<span style="font-size:11.5px;color:#90a4ae;font-weight:500">' + ser[ser.length - 1][0] + ' 기준</span>' +
+      (months < 13 ? '<button class="more" type="button">1년 보기</button>' : '<span style="margin-left:auto;font-size:11.5px;color:#90a4ae">최근 1년</span>') + '</div>' +
+      '<div class="chg">' + chg(ago(5), '1주') + chg(ago(21), '1개월') + chg(ago(63), '3개월') + chg(ago(250), '1년') + '</div>' +
+      capSvg(ser) + '<div class="tblwrap"><table><thead><tr><th>날짜</th><th>시가총액</th><th>전일 대비</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+    capArea.style.display = '';
+    const b = capArea.querySelector('.more');
+    if (b) b.onclick = () => { b.disabled = true; b.textContent = '불러오는 중…'; showCap(name, 13); };
+  }).catch(() => {});
 }
 
 // ===== 종목 메모: 업종 · 성장 스토리 · 호재 · 악재 (db/market/stock_notes.json, 미너비니 템플릿 종목 위주로 조사) =====

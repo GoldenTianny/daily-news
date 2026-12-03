@@ -107,6 +107,8 @@
     border-radius: 20px; font-size: 12.5px; font-weight: 600; cursor: pointer; border: 0; user-select: none;
   }
   .chip.on { background: #3f51b5; color: white; }
+  .capbar { margin-top: 10px; }
+  .cons { display: inline-block; font-size: 10.5px; font-weight: 700; color: #2e7d32; border: 1px solid #a5d6a7; border-radius: 999px; padding: 0 5px; vertical-align: 1px; }
   .toolbar input {
     flex: 1 1 140px; min-width: 120px; padding: 7px 10px; border: 1px solid #cfd8dc;
     border-radius: 8px; font-size: 13.5px; font-family: inherit;
@@ -208,6 +210,12 @@
       <div class="stat"><div class="k">근접 (7/8 충족)</div><div class="v" id="stNear">–</div></div>
       <div class="stat"><div class="k">신규 진입 (당일 첫 충족)</div><div class="v" id="stNew">–</div></div>
     </div>
+    <div class="toolbar capbar">
+      <span class="muted" style="font-size:12.5px">종목 거르기</span>
+      <button class="chip" data-capf="1" type="button" title="시가총액 1조 원 이상만 (기준일 시총)">시총 1조↑</button>
+      <button class="chip" data-consf="1" type="button" title="증권사 영업이익 컨센서스(전망)가 있는 종목만">증권사 전망 있음</button>
+      <span class="muted" style="font-size:12px" id="capHint"></span>
+    </div>
     <details>
       <summary>트렌드 템플릿 8개 조건 보기</summary>
       <ol>
@@ -282,8 +290,8 @@
       <span class="muted" style="font-size:12px" id="viewHint"></span>
     </div>
     <div class="twrap" id="passTable"><table>
-      <thead><tr><th>#</th><th>종목</th><th>종가</th><th>RS</th><th>52주 고점比</th><th>52주 저점比</th><th>연속 충족</th><th>보유 ETF</th></tr></thead>
-      <tbody id="passBody"><tr><td colspan="8" class="loading">불러오는 중&hellip;</td></tr></tbody>
+      <thead><tr><th>#</th><th>종목</th><th>종가</th><th>RS</th><th>52주 고점比</th><th>52주 저점比</th><th>연속 충족</th><th>시총 · 전망</th><th>보유 ETF</th></tr></thead>
+      <tbody id="passBody"><tr><td colspan="9" class="loading">불러오는 중&hellip;</td></tr></tbody>
     </table></div>
     <div id="passCharts" style="display:none"></div>
   </div>
@@ -292,8 +300,8 @@
     <h2>&#128064; 근접 종목 (7/8 충족) <span class="cnt" id="nearCnt"></span></h2>
     <p class="muted" style="font-size:13px;margin-bottom:8px">조건 하나만 남은 종목. 어떤 조건이 부족한지 함께 표시합니다.</p>
     <div class="twrap"><table>
-      <thead><tr><th>#</th><th>종목</th><th>종가</th><th>RS</th><th>52주 고점比</th><th>부족한 조건</th></tr></thead>
-      <tbody id="nearBody"><tr><td colspan="6" class="loading">불러오는 중&hellip;</td></tr></tbody>
+      <thead><tr><th>#</th><th>종목</th><th>종가</th><th>RS</th><th>52주 고점比</th><th>시총 · 전망</th><th>부족한 조건</th></tr></thead>
+      <tbody id="nearBody"><tr><td colspan="7" class="loading">불러오는 중&hellip;</td></tr></tbody>
     </table></div>
     <div class="note">템플릿은 추세가 살아 있는 종목을 거르는 1차 필터일 뿐, 매수 신호가 아닙니다. 미너비니는 여기서 걸러진 종목 중 베이스(VCP)를 만든 종목만 골라 진입합니다.</div>
   </div>
@@ -328,6 +336,49 @@ async function readParquet(url) {
   if (!r.ok) throw new Error(url + ' ' + r.status);
   return hyparquet.parquetReadObjects({ file: await r.arrayBuffer() });
 }
+// ===== 시총 · 증권사 전망 필터 (백테스트: 시총 1조↑ + 전망 있는 종목의 돌파가 평균 +1.03R로 가장 좋았음) =====
+let CAPF = false, CONSF = false, CAPDATA = null;   // CAPDATA = { mcap: Map(code→원), cons: Set(code) } (기준일 기준)
+try { CAPF = localStorage.getItem('gj-mv-capf') === '1'; CONSF = localStorage.getItem('gj-mv-consf') === '1'; } catch (e) {}
+const CAP_CACHE = new Map();
+async function loadCapCons(d) {
+  if (CAP_CACHE.has(d)) return CAP_CACHE.get(d);
+  const p = (async () => {
+    const pick = async (kind) => {   // 기준일 이하 가장 가까운 날짜의 행 (이번 달에 없으면 전달)
+      for (const ym of [d.slice(0, 7), prevMonth(d.slice(0, 7))]) {
+        let rows; try { rows = await readParquet('/db/market/' + kind + '/' + ym + '.parquet'); } catch (e) { continue; }
+        let best = '';
+        for (const r of rows) { const dd = dstr(r.date); if (dd <= d && dd > best) best = dd; }
+        if (best) return rows.filter(r => dstr(r.date) === best);
+      }
+      return [];
+    };
+    const [mc, cs] = await Promise.all([pick('mcap'), pick('earnings/consensus')]);
+    const mcap = new Map(); mc.forEach(r => mcap.set(r.code, Number(r.mcap)));
+    return { mcap: mcap, cons: new Set(cs.map(r => r.code)) };
+  })();
+  CAP_CACHE.set(d, p);
+  p.catch(() => CAP_CACHE.delete(d));
+  return p;
+}
+// 필터 통과 여부 — 데이터를 아직 못 읽었으면 통과로 둔다(표가 비지 않게)
+function capOk(code) {
+  if (!CAPF && !CONSF) return true;
+  if (!CAPDATA) return true;
+  if (CAPF && !((CAPDATA.mcap.get(code) || 0) >= 1e12)) return false;
+  if (CONSF && !CAPDATA.cons.has(code)) return false;
+  return true;
+}
+const fmtCap = v => !v ? '–' : v >= 1e12 ? (v / 1e12).toFixed(v >= 1e13 ? 0 : 1) + '조' : Math.round(v / 1e8).toLocaleString() + '억';
+function capCell(code) {
+  if (!CAPDATA) return '<span class="muted">…</span>';
+  const v = CAPDATA.mcap.get(code), c = CAPDATA.cons.has(code);
+  return '<span' + (v >= 1e12 ? '' : ' class="muted"') + '>' + fmtCap(v) + '</span>' + (c ? ' <span class="cons" title="증권사 영업이익 전망 있음">전망</span>' : '');
+}
+function setCapHint() {
+  const h = document.getElementById('capHint'); if (!h) return;
+  h.textContent = (CAPF || CONSF) ? (CAPDATA ? '켜진 필터가 아래 모든 표·차트에 적용돼요' : '시총·전망 불러오는 중…') : '';
+}
+
 function prevMonth(ym) {
   const [y, m] = ym.split('-').map(Number);
   const mm = m === 1 ? 12 : m - 1, yy = m === 1 ? y - 1 : y;
@@ -421,6 +472,8 @@ async function showDate(d, replace) {
   document.title = '미너비니 트렌드 템플릿 ' + d + ' (' + passed.length + '종목) | 가좌버핏';
   renderDateNav();
   ETFMAP = ETF_CACHE.get(d) || null;
+  CAPDATA = null; setCapHint();
+  loadCapCons(d).then(c => { if (curDate !== d) return; CAPDATA = c; setCapHint(); render(); }).catch(() => { if (curDate === d) { CAPDATA = { mcap: new Map(), cons: new Set() }; setCapHint(); render(); } });
   MKT = MKT_CACHE.get(d) || { date: null, ok: null, close: null, ma: null };
   render();
   // CANSLIM 재료: 실적(1회) + 시장 방향(날짜별) — 준비되면 다시 그림
@@ -670,8 +723,8 @@ function renderCanslim() {
   };
   const head = '<thead><tr><th>#</th><th>종목</th><th>CANSLIM</th><th>분기 영업이익 YoY</th><th>연간 영업이익 YoY</th><th>52주 고점比</th><th>RS</th><th>보유 ETF</th></tr></thead>';
   const sortFn = (a, b) => (b.rs || 0) - (a.rs || 0);
-  const f = fit.filter(x => !q || x.name.toLowerCase().includes(q)).sort(sortFn);
-  const n = near.filter(x => !q || x.name.toLowerCase().includes(q)).sort(sortFn);
+  const f = fit.filter(x => (!q || x.name.toLowerCase().includes(q)) && capOk(x.code)).sort(sortFn);
+  const n = near.filter(x => (!q || x.name.toLowerCase().includes(q)) && capOk(x.code)).sort(sortFn);
   let h = '<h3 style="font-size:14px;color:#2e7d32;margin:10px 0 6px">&#9989; 부합 (6개 모두) <span class="cnt">' + f.length + '개</span></h3>';
   h += '<div class="twrap"><table>' + head + '<tbody>' + (f.map(row).join('') || '<tr><td colspan="8" class="loading">부합 종목이 없습니다</td></tr>') + '</tbody></table></div>';
   h += '<h3 style="font-size:14px;color:#e65100;margin:16px 0 6px">&#128064; 근접 (실적 C·A 충족, 나머지 하나만 부족) <span class="cnt">' + n.length + '개</span></h3>';
@@ -743,8 +796,8 @@ function etfCell(nm) {
 
 function render() {
   const q = query.trim().toLowerCase();
-  const passed = sorted(ROWS.filter(r => r.passed && (!q || r.name.toLowerCase().includes(q))));
-  const near = sorted(ROWS.filter(r => Number(r.pass_n) === 7 && (!q || r.name.toLowerCase().includes(q))));
+  const passed = sorted(ROWS.filter(r => r.passed && (!q || r.name.toLowerCase().includes(q)) && capOk(r.code)));
+  const near = sorted(ROWS.filter(r => Number(r.pass_n) === 7 && (!q || r.name.toLowerCase().includes(q)) && capOk(r.code)));
   let h = '';
   passed.forEach((r, i) => {
     const vh = r.close / r.hi52 - 1, vl = r.close / r.lo52 - 1;
@@ -756,9 +809,10 @@ function render() {
       '<td class="' + (vh >= -0.05 ? 'up' : '') + '">' + (vh >= -0.0005 ? '신고가' : pct(vh)) + '</td>' +
       '<td>' + pct(vl, 0) + '</td>' +
       '<td>' + r.streak + '일</td>' +
+      '<td>' + capCell(r.code) + '</td>' +
       '<td>' + etfCell(r.name) + '</td></tr>';
   });
-  document.getElementById('passBody').innerHTML = h || '<tr><td colspan="8" class="loading">해당 종목이 없습니다</td></tr>';
+  document.getElementById('passBody').innerHTML = h || '<tr><td colspan="9" class="loading">해당 종목이 없습니다</td></tr>';
   renderPassCharts(passed);
 
   let n = '';
@@ -771,9 +825,10 @@ function render() {
       '<td>' + fmtN(r.close) + '</td>' +
       '<td><span class="rs' + ((r.rs || 0) >= 80 ? ' hi' : '') + '">' + (r.rs == null ? '–' : r.rs) + '</span></td>' +
       '<td>' + (vh >= -0.0005 ? '신고가' : pct(vh)) + '</td>' +
+      '<td>' + capCell(r.code) + '</td>' +
       '<td class="fail">' + fails.map(esc).join(', ') + '</td></tr>';
   });
-  document.getElementById('nearBody').innerHTML = n || '<tr><td colspan="6" class="loading">해당 종목이 없습니다</td></tr>';
+  document.getElementById('nearBody').innerHTML = n || '<tr><td colspan="7" class="loading">해당 종목이 없습니다</td></tr>';
   renderCanslim();
   renderVcp();
 }
@@ -949,7 +1004,7 @@ function renderPassCharts(passed) {
   const d = curDate, member = isMember();
   if (chSelDate !== d) { chSel.clear(); chSelDate = d; chReady = null; }
   // 차트로 볼 목록 4가지 — 이 페이지의 각 표와 같은 종목·같은 순서 (종목명 필터 공통 적용)
-  const q = query.trim().toLowerCase(), okq = r => !q || r.name.toLowerCase().includes(q);
+  const q = query.trim().toLowerCase(), okq = r => (!q || r.name.toLowerCase().includes(q)) && capOk(r.code);
   const byCode = new Map(ROWS.map(r => [r.code, r])), tag = new Map();
   const lists = { pass: passed, cs: [], vcp: [], near: sorted(ROWS.filter(r => Number(r.pass_n) === 7 && okq(r))) };
   if (EARN_Q) {
@@ -1186,7 +1241,7 @@ function renderVcp() {
   const box = document.getElementById('vcpBody'), cnt = document.getElementById('vcpCnt');
   if (!VCP) { box.innerHTML = '<div class="loading">불러오는 중&hellip;</div>'; cnt.textContent = ''; return; }
   const q = query.trim().toLowerCase();
-  const all = VCP.filter(r => r.tf === vcpTf && (!q || r.name.toLowerCase().includes(q)));
+  const all = VCP.filter(r => r.tf === vcpTf && (!q || r.name.toLowerCase().includes(q)) && capOk(r.code));
   const other = new Set(VCP.filter(r => r.tf !== vcpTf).map(r => r.name));   // 다른 시간축에도 잡힌 종목
   const unit = vcpTf === 'D' ? '일' : '주';
   const fit = all.filter(r => r.tier === 'fit').sort((a, b) => b.dist - a.dist);
@@ -1251,6 +1306,14 @@ document.querySelectorAll('.chip[data-sort]').forEach(b => b.addEventListener('c
   sortKey = b.dataset.sort; render();
 }));
 document.getElementById('q').addEventListener('input', e => { query = e.target.value; render(); });
+function syncCapChips() {
+  document.querySelectorAll('.chip[data-capf]').forEach(x => x.classList.toggle('on', CAPF));
+  document.querySelectorAll('.chip[data-consf]').forEach(x => x.classList.toggle('on', CONSF));
+  setCapHint();
+}
+document.querySelectorAll('.chip[data-capf]').forEach(b => b.addEventListener('click', () => { CAPF = !CAPF; try { localStorage.setItem('gj-mv-capf', CAPF ? '1' : '0'); } catch (e) {} syncCapChips(); render(); }));
+document.querySelectorAll('.chip[data-consf]').forEach(b => b.addEventListener('click', () => { CONSF = !CONSF; try { localStorage.setItem('gj-mv-consf', CONSF ? '1' : '0'); } catch (e) {} syncCapChips(); render(); }));
+syncCapChips();
 
 load().catch(e => {
   document.getElementById('passBody').innerHTML = '<tr><td colspan="8" class="loading">데이터를 불러오지 못했습니다 (' + esc(e.message) + ')</td></tr>';
