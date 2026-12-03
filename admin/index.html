@@ -164,6 +164,7 @@ tr.day td small { font-weight: 500; color: #6b7280; margin-left: 8px; }
       <button class="tab" data-tab="rules" id="rTab" style="display:none">📐 매수·매도 원칙</button>
       <button class="tab" data-tab="watch" id="wTab" style="display:none">👀 관심 종목</button>
       <button class="tab" data-tab="growth" id="gTab" style="display:none">🧭 성장 분류</button>
+      <button class="tab" data-tab="backtest" id="bTab" style="display:none">🧪 백테스트</button>
     </div>
 
     <!-- 통계 -->
@@ -280,6 +281,7 @@ tr.day td small { font-weight: 500; color: #6b7280; margin-left: 8px; }
     <!-- 관심 종목 일별 정리 (마스터 본인 전용) -->
     <div class="panel" id="p-watch"><div id="watchBox"><div class="card"><p class="empty">불러오는 중…</p></div></div></div>
     <div class="panel" id="p-growth"><div id="growthBox"><div class="card"><p class="empty">불러오는 중…</p></div></div></div>
+    <div class="panel" id="p-backtest"><div id="backtestBox"><div class="card"><p class="empty">불러오는 중…</p></div></div></div>
   </div>
 </div>
 
@@ -287,6 +289,7 @@ tr.day td small { font-weight: 500; color: #6b7280; margin-left: 8px; }
 <script src="/admin/journal.js"></script>
 <script src="/admin/rules.js"></script>
 <script src="/admin/growth.js"></script>
+<script src="/admin/backtest.js"></script>
 <script src="/assets/auth-config.js"></script>
 <script src="/assets/auth.js"></script>
 <script>
@@ -306,7 +309,7 @@ function gate(text, withLogin) {
   $('gateBtn').innerHTML = withLogin ? '<button class="btn" onclick="Auth.login()">👤 구글로 로그인</button>' : '';
 }
 
-var sb = null, me = { role: null }, journal = null, rules = null, growth = null;
+var sb = null, me = { role: null }, journal = null, rules = null, growth = null, backtest = null;
 var STATS = [], USERS = [], PROFILES = [];
 
 /* ---------- 진입 ---------- */
@@ -333,9 +336,10 @@ async function boot() {
     $('jTab').style.display = '';
     if (window.Rules) { rules = Rules.mount({ client: sb, userId: Auth.user.id }); $('rTab').style.display = ''; $('wTab').style.display = ''; }
     if (window.Growth) { growth = Growth.mount($('growthBox')); $('gTab').style.display = ''; }
+    if (window.Backtest) { backtest = Backtest.mount($('backtestBox')); $('bTab').style.display = ''; }
     // 주소에 #rules / #journal / #watch 가 있으면 그 탭으로 바로
     var want = (location.hash || '').replace('#', '');
-    if (want === 'rules' || want === 'journal' || want === 'watch' || want === 'growth') { var tb = document.querySelector('.tab[data-tab="' + want + '"]'); if (tb) tb.click(); }
+    if (want === 'rules' || want === 'journal' || want === 'watch' || want === 'growth' || want === 'backtest') { var tb = document.querySelector('.tab[data-tab="' + want + '"]'); if (tb) tb.click(); }
   }
   await Promise.all([loadStats(), loadUsers(), loadProfiles(), loadRecent(), loadGrants()]);
 }
@@ -364,7 +368,8 @@ document.querySelectorAll('.tab').forEach(function (b) {
     if (b.dataset.tab === 'rules' && rules) { rules.open(); }
     if (b.dataset.tab === 'watch' && rules) { rules.openWatch(); }
     if (b.dataset.tab === 'growth' && growth) { growth.open(); }
-    if (b.dataset.tab === 'rules' || b.dataset.tab === 'journal' || b.dataset.tab === 'watch' || b.dataset.tab === 'growth') history.replaceState(null, '', '#' + b.dataset.tab); else if (location.hash) history.replaceState(null, '', location.pathname);
+    if (b.dataset.tab === 'backtest' && backtest) { backtest.open(); }
+    if (b.dataset.tab === 'rules' || b.dataset.tab === 'journal' || b.dataset.tab === 'watch' || b.dataset.tab === 'growth' || b.dataset.tab === 'backtest') history.replaceState(null, '', '#' + b.dataset.tab); else if (location.hash) history.replaceState(null, '', location.pathname);
   };
 });
 
