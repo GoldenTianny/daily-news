@@ -57,6 +57,12 @@
   .stat .k { font-size: 12px; color: #777; }
   .stat .v { font-size: 22px; font-weight: 700; color: #1a237e; margin-top: 2px; }
   .stat .v small { font-size: 12px; color: #888; font-weight: 500; }
+  .stat.lead { background: #fff4e0; box-shadow: inset 0 0 0 2px #ffb74d; }
+  .stat .v.up { color: #d32f2f; } .stat .v.dn { color: #1565c0; }
+  .rgline { font-size: 15px; font-weight: 600; margin: 2px 0 8px; }
+  .rgstrip { display: flex; gap: 4px; flex-wrap: wrap; font-size: 12px; color: #666; }
+  .rgstrip span { background: #f5f6fa; border-radius: 6px; padding: 3px 6px; white-space: nowrap; }
+  .rgstrip span.cur { background: #fff4e0; color: #333; font-weight: 600; }
   /* 기준일 이동 */
   .datenav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 12px; }
   .datenav select { padding: 7px 10px; border: 1.5px solid #c5cae9; border-radius: 8px; font: inherit; font-size: 14px;
@@ -194,6 +200,18 @@
 </div>
 
 <div class="container">
+
+  <div class="card" id="rgCard">
+    <h2>&#129517; 지금 우세한 크기 <span class="cnt" id="rgDate"></span></h2>
+    <div class="rgline" id="rgLine">불러오는 중&hellip;</div>
+    <div class="stats">
+      <div class="stat" id="rgS0"><div class="k">&#128001; 소형 (1조 미만)</div><div class="v">–</div></div>
+      <div class="stat" id="rgS1"><div class="k">&#128021; 중형 (1~10조)</div><div class="v">–</div></div>
+      <div class="stat" id="rgS2"><div class="k">&#128024; 대형 (10조 이상)</div><div class="v">–</div></div>
+    </div>
+    <div class="rgstrip" id="rgStrip"></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">크기별 최근 60거래일 수익률 중앙값을 비교해 가장 높은 쪽을 '우세'로 봅니다(기준일 시가총액으로 분류). 관찰용 지표예요 — 2025.1~2026.11 백테스트에서 우세한 크기 이상 종목의 돌파가 더 좋았지만, 소형 우세 구간은 대부분 조정장이라 검증이 부족해요.</p>
+  </div>
 
   <div class="card">
     <h2>&#127919; 기준일 <span id="dateLbl" class="cnt"></span></h2>
@@ -380,6 +398,75 @@ function setCapHint() {
   h.textContent = (CAPF || CONSF) ? (CAPDATA ? '켜진 필터가 아래 모든 표·차트에 적용돼요' : '시총·전망 불러오는 중…') : '';
 }
 
+// ===== 지금 우세한 크기: 소형(1조 미만)·중형(1~10조)·대형(10조 이상) 60거래일 수익률 중앙값 비교 (관찰용) =====
+const RG_FILES = new Map(), RG_CACHE = new Map(), RG_LB = 60;
+const RG_NAMES = ['\u{1F401} 소형(1조 미만)', '\u{1F415} 중형(1~10조)', '\u{1F418} 대형(10조 이상)'];
+function rgFile(kind, ym, cols) {
+  const k = kind + ym;
+  if (!RG_FILES.has(k)) RG_FILES.set(k, fetch('/db/market/' + kind + '/' + ym + '.parquet', { cache: 'no-cache' })
+    .then(r => r.ok ? r.arrayBuffer() : null)
+    .then(b => b ? hyparquet.parquetReadObjects({ file: b, columns: cols }) : [])
+    .catch(() => []));
+  return RG_FILES.get(k);
+}
+async function loadRegime(d) {
+  if (RG_CACHE.has(d)) return RG_CACHE.get(d);
+  const p = (async () => {
+    const yms = [d.slice(0, 7)]; for (let i = 0; i < 4; i++) yms.push(prevMonth(yms[yms.length - 1]));
+    const [scr, mc] = await Promise.all([
+      Promise.all(yms.map(ym => rgFile('screen', ym, ['date', 'code', 'close']))),
+      Promise.all(yms.slice(0, 2).map(ym => rgFile('mcap', ym, ['date', 'code', 'mcap'])))]);
+    const close = new Map(), dset = new Set();
+    for (const rows of scr) for (const r of rows) {
+      const dd = dstr(r.date); if (dd > d) continue; dset.add(dd);
+      let m = close.get(r.code); if (!m) close.set(r.code, m = new Map()); m.set(dd, Number(r.close));
+    }
+    const cap = new Map();
+    for (const rows of mc) for (const r of rows) {
+      const dd = dstr(r.date); if (dd > d) continue;
+      let m = cap.get(dd); if (!m) cap.set(dd, m = []); m.push([r.code, Number(r.mcap)]);
+    }
+    const dates = Array.from(dset).sort(), out = [];
+    const med = a => { if (!a.length) return NaN; a.sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+    for (let i = RG_LB; i < dates.length; i++) {
+      const dd = dates[i], d0 = dates[i - RG_LB], cm = cap.get(dd); if (!cm) continue;
+      const g = [[], [], []];
+      for (const [code, m] of cm) {
+        const c = close.get(code); if (!c) continue; const a = c.get(dd), b = c.get(d0); if (!a || !b) continue;
+        g[m >= 1e13 ? 2 : m >= 1e12 ? 1 : 0].push(a / b - 1);
+      }
+      if (!g[0].length || !g[1].length || !g[2].length) continue;
+      const md = g.map(med); let lead = 0; for (let k = 1; k < 3; k++) if (md[k] > md[lead]) lead = k;
+      out.push({ d: dd, md: md, lead: lead });
+    }
+    return out;
+  })();
+  RG_CACHE.set(d, p); p.catch(() => RG_CACHE.delete(d));
+  return p;
+}
+function renderRegime(d, ser) {
+  const line = document.getElementById('rgLine'), strip = document.getElementById('rgStrip');
+  if (!ser || !ser.length) { line.textContent = '데이터가 부족해 계산하지 못했어요'; strip.innerHTML = ''; return; }
+  const last = ser[ser.length - 1];
+  let run = 0; for (let i = ser.length - 1; i >= 0 && ser[i].lead === last.lead; i--) run++;
+  const capped = run === ser.length;
+  const pct = x => (x >= 0 ? '+' : '') + (x * 100).toFixed(1) + '%';
+  document.getElementById('rgDate').textContent = last.d + (last.d !== d ? ' (데이터 기준)' : '');
+  const allNeg = last.md.every(x => x < 0);
+  let prevLead = ser.length > 1 ? ser[ser.length - 2].lead : last.lead;
+  line.textContent = RG_NAMES[last.lead] + ' 우세 · ' + run + '거래일째' + (capped ? ' 이상' : '') +
+    (prevLead !== last.lead ? ' (오늘 바뀜: ' + RG_NAMES[prevLead] + ' → ' + RG_NAMES[last.lead] + ')' : '') +
+    (allNeg ? ' — 셋 다 하락 중이라 덜 빠진 쪽' : '');
+  for (let k = 0; k < 3; k++) {
+    const el = document.getElementById('rgS' + k), v = el.querySelector('.v');
+    el.classList.toggle('lead', k === last.lead);
+    v.textContent = pct(last.md[k]); v.className = 'v ' + (last.md[k] >= 0 ? 'up' : 'dn');
+    el.title = '최근 60거래일 수익률 중앙값';
+  }
+  const em = ['\u{1F401}', '\u{1F415}', '\u{1F418}'];
+  strip.innerHTML = '<span>최근 10일</span>' + ser.slice(-10).map((o, i, a) => '<span' + (i === a.length - 1 ? ' class="cur"' : '') + ' title="' + o.d + ' ' + RG_NAMES[o.lead] + '">' + o.d.slice(5).replace('-', '/') + ' ' + em[o.lead] + '</span>').join('');
+}
+
 function prevMonth(ym) {
   const [y, m] = ym.split('-').map(Number);
   const mm = m === 1 ? 12 : m - 1, yy = m === 1 ? y - 1 : y;
@@ -474,6 +561,8 @@ async function showDate(d, replace) {
   renderDateNav();
   ETFMAP = ETF_CACHE.get(d) || null;
   CAPDATA = null; setCapHint();
+  document.getElementById('rgLine').textContent = '불러오는 중…';
+  loadRegime(d).then(ser => { if (curDate === d) renderRegime(d, ser); }).catch(() => { if (curDate === d) renderRegime(d, null); });
   loadCapCons(d).then(c => { if (curDate !== d) return; CAPDATA = c; setCapHint(); render(); }).catch(() => { if (curDate === d) { CAPDATA = { mcap: new Map(), cons: new Set() }; setCapHint(); render(); } });
   MKT = MKT_CACHE.get(d) || { date: null, ok: null, close: null, ma: null };
   render();
