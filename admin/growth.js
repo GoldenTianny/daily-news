@@ -1,6 +1,6 @@
 /* 성장 성격 분류 — 관리자 '🧭 성장 분류' 탭 (마스터 본인 전용)
  * 보유·관심 종목을 구조적 성장 / 업황 사이클 / 이벤트·회복·테마로 나눈 보고서. 업데이트 일자가 제목.
- * 새 보고서는 REPORTS 맨 앞에 추가한다(최신이 기본 표시, 이전 날짜는 선택 상자로). */
+ * 새 보고서는 REPORTS에 추가한다(date 필드 기준으로 최신 일자가 목록 맨 위, 날짜를 누르면 그날 보고서). */
 (function (root) {
 'use strict';
 var REPORTS = [
@@ -578,6 +578,7 @@ var CSS = '.gr-lead{background:#f3f6fb;border-left:4px solid #1a3a6c;border-radi
  + '.gr-grade{font-size:12px;font-weight:700;color:#2f6f5e;margin:2px 0}.gr-card.cyc .gr-grade{color:#2b5fa8}.gr-ind{font-size:12px;color:#6b7280;margin-bottom:6px}'
  + '.gr-num{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0;font-size:12px}.gr-num div{background:#f7f8fb;border-radius:6px;padding:4px 6px}.gr-num span{display:block;font-size:10.5px;color:#6b7280}.gr-num b{font-variant-numeric:tabular-nums}'
  + '.gr-dl{display:grid;grid-template-columns:64px 1fr;gap:3px 8px;font-size:12.5px;line-height:1.5;margin:6px 0 0}.gr-dl dt{font-weight:700;color:#33415c}.gr-dl dd{margin:0}.gr-dl dd.act{color:#1a3a6c;font-weight:600}'
+ + '.gr-list{display:flex;flex-direction:column;gap:8px}.gr-item{display:block;width:100%;text-align:left;border:1.5px solid #dfe3e8;border-radius:12px;padding:12px 14px;background:#fff;font:inherit;cursor:pointer}.gr-item:hover{border-color:#1a3a6c;background:#f7f9fd}.gr-item b{font-size:15px;color:#1a3a6c}.gr-item .new{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:#c23b2e;color:#fff;font-size:11px;font-weight:700;vertical-align:2px}.gr-item p{margin:4px 0 0;font-size:12.5px;color:#55606e;line-height:1.5}.gr-back{font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1.5px solid #dfe3e8;background:#fff;color:#33415c;font-weight:700;cursor:pointer;margin-bottom:10px}'
  + '.gr-note{font-size:12px;color:#6b7280;line-height:1.6;white-space:normal}.gr-sel{margin-left:auto;font:inherit;font-size:13px;padding:4px 8px;border-radius:8px;border:1px solid #dfe3e8}';
 function kind(g) { return /사이클/.test(g) ? 'c' : /이벤트|회복|테마/.test(g) ? 'e' : 's'; }
 function card(r, cyc) {
@@ -590,8 +591,7 @@ function card(r, cyc) {
 }
 function render(box, i) {
   var R = REPORTS[i];
-  var sel = REPORTS.length > 1 ? '<select class="gr-sel" id="grSel">' + REPORTS.map(function (x, j) { return '<option value="' + j + '"' + (j === i ? ' selected' : '') + '>' + esc(x.date) + '</option>'; }).join('') + '</select>' : '';
-  var h = '<div class="card"><h2>🧭 ' + esc(R.date) + ' 성장 성격 분류 <span class="cnt">' + esc(R.basis) + '</span>' + sel + '</h2><div class="gr-lead">' + esc(R.summary) + '</div></div>';
+  var h = '<button class="gr-back" id="grBack">← 날짜 목록</button><div class="card"><h2>🧭 ' + esc(R.date) + ' 성장 성격 분류 <span class="cnt">' + esc(R.basis) + '</span></h2><div class="gr-lead">' + esc(R.summary) + '</div></div>';
   h += '<div class="card"><h2>판별 기준</h2><div class="gr-wrap"><table class="gr-t"><tr><th>분류</th><th>정의</th><th>확인한 증거</th><th>첫 매수 비중</th></tr>'
     + R.criteria.map(function (c) { return '<tr><td><span class="gr-k gr-' + kind(c[0]) + '">' + esc(c[0]) + '</span></td><td>' + esc(c[1]) + '</td><td>' + esc(c[2]) + '</td><td>' + esc(c[3]) + '</td></tr>'; }).join('')
     + '</table></div><p class="gr-note" style="margin-top:8px">' + esc(R.backtest) + '</p></div>';
@@ -607,14 +607,26 @@ function render(box, i) {
     + R.changes.map(function (c) { return '<tr><td><b>' + esc(c[0]) + '</b></td><td>' + esc(c[1]) + '</td><td>' + esc(c[2]) + '</td><td>' + esc(c[3]) + '</td></tr>'; }).join('') + '</table></div></div>';
   h += '<div class="card"><h2>한계와 출처</h2><p class="gr-note">' + esc(R.note) + '</p></div>';
   box.innerHTML = h;
-  var s = box.querySelector('#grSel'); if (s) s.onchange = function () { render(box, +s.value); };
+  box.querySelector('#grBack').onclick = function () { list(box); };
+  window.scrollTo(0, box.getBoundingClientRect().top + window.pageYOffset - 70);
+}
+/* 날짜 목록 — 최신 일자가 맨 위. 날짜를 누르면 그날 보고서 */
+function list(box) {
+  var order = REPORTS.map(function (r, i) { return i; }).sort(function (a, b) { return REPORTS[a].date < REPORTS[b].date ? 1 : -1; });
+  var h = '<div class="card"><h2>🧭 성장 분류 <span class="cnt">업데이트 ' + REPORTS.length + '회 · 날짜를 누르면 그날 분류를 봐요</span></h2><div class="gr-list">'
+    + order.map(function (i, k) { var r = REPORTS[i];
+        return '<button class="gr-item" data-i="' + i + '"><b>' + esc(r.date) + ' 업데이트</b>' + (k === 0 ? '<span class="new">최신</span>' : '')
+          + '<p>' + esc(r.basis) + '</p><p>' + esc(r.summary.length > 120 ? r.summary.slice(0, 120) + '…' : r.summary) + '</p></button>'; }).join('')
+    + '</div></div>';
+  box.innerHTML = h;
+  box.querySelectorAll('.gr-item').forEach(function (b) { b.onclick = function () { render(box, +b.dataset.i); }; });
 }
 root.Growth = {
   REPORTS: REPORTS,
   mount: function (box) {
     if (!document.getElementById('gr-css')) { var st = document.createElement('style'); st.id = 'gr-css'; st.textContent = CSS; document.head.appendChild(st); }
     var done = false;
-    return { open: function () { if (!done) { render(box, 0); done = true; } } };
+    return { open: function () { if (!done) { list(box); done = true; } } };
   }
 };
 })(window);
