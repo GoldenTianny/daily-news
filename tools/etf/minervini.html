@@ -231,7 +231,7 @@
     <div class="toolbar capbar">
       <span class="muted" style="font-size:12.5px">종목 거르기</span>
       <button class="chip" data-capf="1" type="button" title="시가총액 9천억 원 이상만 (기준일 시총)">시총 9천억↑</button>
-      <button class="chip" data-consf="1" type="button" title="증권사 영업이익 컨센서스(전망)가 있는 종목만">증권사 전망 있음</button>
+      <button class="chip" data-consf="1" type="button" title="12개월 선행 EPS(Fwd EPS)가 90일 전보다 10% 이상 오른 종목만 (증권사 전망이 없는 종목은 빠짐)">Fwd EPS 90일 +10%↑</button>
       <span class="muted" style="font-size:12px" id="capHint"></span>
     </div>
     <details>
@@ -355,10 +355,11 @@ async function readParquet(url) {
   if (!r.ok) throw new Error(url + ' ' + r.status);
   return hyparquet.parquetReadObjects({ file: await r.arrayBuffer() });
 }
-// ===== 시총 · 증권사 전망 필터 (백테스트: 시총 9천억↑ + 전망 있는 종목의 돌파가 평균 +1.03R로 가장 좋았음, 7천억~1.5조는 거의 같음) =====
+// ===== 시총 · Fwd EPS 필터 (12/3 백테스트: 시총 9천억↑ + 90일 Fwd EPS +10%↑ 돌파 — 0.5R 운용 +29% → +47%, 최대 하락 −7.6% → −6.6%) =====
+const FEPS_MIN = 0.10;   // 90일 전 대비 Fwd EPS +10%
 const CAP_MIN = 9e11;   // 9천억 원
-let CAPF = false, CONSF = false, CAPDATA = null;   // CAPDATA = { mcap: Map(code→원), cons: Set(code) } (기준일 기준)
-try { CAPF = localStorage.getItem('gj-mv-capf') === '1'; CONSF = localStorage.getItem('gj-mv-consf') === '1'; } catch (e) {}
+let CAPF = false, CONSF = false, CAPDATA = null;   // CAPDATA = { mcap: Map(code→원), fe: Map(code→90일 Fwd EPS 변화) } (기준일 기준) · CONSF = Fwd EPS 필터
+try { CAPF = localStorage.getItem('gj-mv-capf') === '1'; CONSF = localStorage.getItem('gj-mv-fepsf') === '1'; } catch (e) {}
 const CAP_CACHE = new Map();
 async function loadCapCons(d) {
   if (CAP_CACHE.has(d)) return CAP_CACHE.get(d);
@@ -372,9 +373,21 @@ async function loadCapCons(d) {
       }
       return [];
     };
-    const [mc, cs] = await Promise.all([pick('mcap'), pick('earnings/consensus')]);
+    // Fwd EPS: 기준일 이하 마지막 값 vs 90일 전(달력) 이하 마지막 값 — tools/market/feps_change.js와 같은 방식
+    const cut = new Date(new Date(d + 'T00:00:00Z') - 90 * 864e5).toISOString().slice(0, 10);
+    const fyms = [d.slice(0, 7)]; for (let i = 0; i < 4; i++) fyms.push(prevMonth(fyms[fyms.length - 1]));
+    const [mc, fr] = await Promise.all([pick('mcap'),
+      Promise.all(fyms.map(ym => readParquet('/db/market/feps/' + ym + '.parquet').catch(() => [])))]);
     const mcap = new Map(); mc.forEach(r => mcap.set(r.code, Number(r.mcap)));
-    return { mcap: mcap, cons: new Set(cs.map(r => r.code)) };
+    const now = new Map(), old = new Map();
+    for (const rows of fr) for (const r of rows) {
+      const dd = dstr(r.date), v = Number(r.eps);
+      if (dd <= d) { const a = now.get(r.code); if (!a || dd > a[0]) now.set(r.code, [dd, v]); }
+      if (dd <= cut) { const a = old.get(r.code); if (!a || dd > a[0]) old.set(r.code, [dd, v]); }
+    }
+    const fe = new Map();
+    now.forEach((a, code) => { const o = old.get(code); if (o && o[1] > 0 && a[1] > 0) fe.set(code, a[1] / o[1] - 1); });
+    return { mcap: mcap, fe: fe };
   })();
   CAP_CACHE.set(d, p);
   p.catch(() => CAP_CACHE.delete(d));
@@ -385,7 +398,7 @@ function capOk(code) {
   if (!CAPF && !CONSF) return true;
   if (!CAPDATA) return true;
   if (CAPF && !((CAPDATA.mcap.get(code) || 0) >= CAP_MIN)) return false;
-  if (CONSF && !CAPDATA.cons.has(code)) return false;
+  if (CONSF && !((CAPDATA.fe.get(code) ?? -1) >= FEPS_MIN)) return false;
   return true;
 }
 const fmtCap = v => !v ? '–' : v >= 1e12 ? (v / 1e12).toFixed(v >= 1e13 ? 0 : 1) + '조' : Math.round(v / 1e8).toLocaleString() + '억';
@@ -395,7 +408,7 @@ function capCell(code) {
 }
 function setCapHint() {
   const h = document.getElementById('capHint'); if (!h) return;
-  h.textContent = (CAPF || CONSF) ? (CAPDATA ? '켜진 필터가 아래 모든 표·차트에 적용돼요' : '시총·전망 불러오는 중…') : '';
+  h.textContent = (CAPF || CONSF) ? (CAPDATA ? '켜진 필터가 아래 모든 표·차트에 적용돼요' : '시총·Fwd EPS 불러오는 중…') : '';
 }
 
 // ===== 지금 우세한 크기: 소형(1조 미만)·중형(1~10조)·대형(10조 이상) 60거래일 수익률 중앙값 비교 (관찰용) =====
@@ -563,7 +576,7 @@ async function showDate(d, replace) {
   CAPDATA = null; setCapHint();
   document.getElementById('rgLine').textContent = '불러오는 중…';
   loadRegime(d).then(ser => { if (curDate === d) renderRegime(d, ser); }).catch(() => { if (curDate === d) renderRegime(d, null); });
-  loadCapCons(d).then(c => { if (curDate !== d) return; CAPDATA = c; setCapHint(); render(); }).catch(() => { if (curDate === d) { CAPDATA = { mcap: new Map(), cons: new Set() }; setCapHint(); render(); } });
+  loadCapCons(d).then(c => { if (curDate !== d) return; CAPDATA = c; setCapHint(); render(); }).catch(() => { if (curDate === d) { CAPDATA = { mcap: new Map(), fe: new Map() }; setCapHint(); render(); } });
   MKT = MKT_CACHE.get(d) || { date: null, ok: null, close: null, ma: null };
   render();
   // CANSLIM 재료: 실적(1회) + 시장 방향(날짜별) — 준비되면 다시 그림
@@ -1403,7 +1416,7 @@ function syncCapChips() {
   setCapHint();
 }
 document.querySelectorAll('.chip[data-capf]').forEach(b => b.addEventListener('click', () => { CAPF = !CAPF; try { localStorage.setItem('gj-mv-capf', CAPF ? '1' : '0'); } catch (e) {} syncCapChips(); render(); }));
-document.querySelectorAll('.chip[data-consf]').forEach(b => b.addEventListener('click', () => { CONSF = !CONSF; try { localStorage.setItem('gj-mv-consf', CONSF ? '1' : '0'); } catch (e) {} syncCapChips(); render(); }));
+document.querySelectorAll('.chip[data-consf]').forEach(b => b.addEventListener('click', () => { CONSF = !CONSF; try { localStorage.setItem('gj-mv-fepsf', CONSF ? '1' : '0'); } catch (e) {} syncCapChips(); render(); }));
 syncCapChips();
 
 load().catch(e => {
