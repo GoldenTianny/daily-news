@@ -935,7 +935,7 @@ function capSvg(ser) {
   let path = ''; ser.forEach((x, i) => { path += (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(x[1]).toFixed(1); });
   let g = '';
   [y1 - pad, (y0 + y1) / 2, y0 + pad].forEach(v => { g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#eef1f5"/><text x="' + (W - R + 4) + '" y="' + (Y(v) + 4).toFixed(1) + '" font-size="11" fill="#90a4ae">' + fmtCapW(v) + '</text>'; });
-  const tr = 1e12; if (tr > y0 && tr < y1) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(tr).toFixed(1) + '" y2="' + Y(tr).toFixed(1) + '" stroke="#e65100" stroke-dasharray="4 3"/><text x="' + (L + 2) + '" y="' + (Y(tr) - 3).toFixed(1) + '" font-size="10.5" fill="#e65100">1조</text>';
+  const tr = 9e11; if (tr > y0 && tr < y1) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(tr).toFixed(1) + '" y2="' + Y(tr).toFixed(1) + '" stroke="#e65100" stroke-dasharray="4 3"/><text x="' + (L + 2) + '" y="' + (Y(tr) - 3).toFixed(1) + '" font-size="10.5" fill="#e65100">9천억</text>';
   const lab = i => '<text x="' + X(i).toFixed(1) + '" y="' + (H - 4) + '" font-size="11" fill="#90a4ae" text-anchor="' + (i ? 'end' : 'start') + '">' + ser[i][0].slice(2).replace(/-/g, '/') + '</text>';
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="일자별 시가총액">' + g + '<path d="' + path + '" fill="none" stroke="#3949ab" stroke-width="1.8"/>' +
     '<circle cx="' + X(n - 1).toFixed(1) + '" cy="' + Y(vs[n - 1]).toFixed(1) + '" r="3" fill="#3949ab"/>' + lab(0) + lab(n - 1) + '</svg>';
@@ -955,7 +955,7 @@ function showCap(name, months) {
       rows += '<tr><td>' + ser[i][0] + '</td><td>' + fmtCapW(ser[i][1]) + '</td><td class="' + (c == null ? '' : c >= 0 ? 'up' : 'dn') + '">' + (c == null ? '–' : (c >= 0 ? '+' : '') + (c * 100).toFixed(2) + '%') + '</td></tr>';
     }
     capArea.innerHTML = '<div class="cap-card"><div class="ttl">&#127970; 시가총액 <span class="big">' + fmtCapW(last) + '</span>' +
-      '<span class="tag' + (last >= 1e12 ? '' : ' lo') + '">' + (last >= 1e12 ? '1조 이상' : '1조 미만') + '</span>' +
+      '<span class="tag' + (last >= 9e11 ? '' : ' lo') + '">' + (last >= 9e11 ? '9천억 이상' : '9천억 미만') + '</span>' +
       '<span style="font-size:11.5px;color:#90a4ae;font-weight:500">' + ser[ser.length - 1][0] + ' 기준</span>' +
       (months < 13 ? '<button class="more" type="button">1년 보기</button>' : '<span style="margin-left:auto;font-size:11.5px;color:#90a4ae">최근 1년</span>') + '</div>' +
       '<div class="chg">' + chg(ago(5), '1주') + chg(ago(21), '1개월') + chg(ago(63), '3개월') + chg(ago(250), '1년') + '</div>' +

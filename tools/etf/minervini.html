@@ -212,7 +212,7 @@
     </div>
     <div class="toolbar capbar">
       <span class="muted" style="font-size:12.5px">종목 거르기</span>
-      <button class="chip" data-capf="1" type="button" title="시가총액 1조 원 이상만 (기준일 시총)">시총 1조↑</button>
+      <button class="chip" data-capf="1" type="button" title="시가총액 9천억 원 이상만 (기준일 시총)">시총 9천억↑</button>
       <button class="chip" data-consf="1" type="button" title="증권사 영업이익 컨센서스(전망)가 있는 종목만">증권사 전망 있음</button>
       <span class="muted" style="font-size:12px" id="capHint"></span>
     </div>
@@ -336,7 +336,8 @@ async function readParquet(url) {
   if (!r.ok) throw new Error(url + ' ' + r.status);
   return hyparquet.parquetReadObjects({ file: await r.arrayBuffer() });
 }
-// ===== 시총 · 증권사 전망 필터 (백테스트: 시총 1조↑ + 전망 있는 종목의 돌파가 평균 +1.03R로 가장 좋았음) =====
+// ===== 시총 · 증권사 전망 필터 (백테스트: 시총 9천억↑ + 전망 있는 종목의 돌파가 평균 +1.03R로 가장 좋았음, 7천억~1.5조는 거의 같음) =====
+const CAP_MIN = 9e11;   // 9천억 원
 let CAPF = false, CONSF = false, CAPDATA = null;   // CAPDATA = { mcap: Map(code→원), cons: Set(code) } (기준일 기준)
 try { CAPF = localStorage.getItem('gj-mv-capf') === '1'; CONSF = localStorage.getItem('gj-mv-consf') === '1'; } catch (e) {}
 const CAP_CACHE = new Map();
@@ -364,7 +365,7 @@ async function loadCapCons(d) {
 function capOk(code) {
   if (!CAPF && !CONSF) return true;
   if (!CAPDATA) return true;
-  if (CAPF && !((CAPDATA.mcap.get(code) || 0) >= 1e12)) return false;
+  if (CAPF && !((CAPDATA.mcap.get(code) || 0) >= CAP_MIN)) return false;
   if (CONSF && !CAPDATA.cons.has(code)) return false;
   return true;
 }
@@ -372,7 +373,7 @@ const fmtCap = v => !v ? '–' : v >= 1e12 ? (v / 1e12).toFixed(v >= 1e13 ? 0 : 
 function capCell(code) {
   if (!CAPDATA) return '<span class="muted">…</span>';
   const v = CAPDATA.mcap.get(code), c = CAPDATA.cons.has(code);
-  return '<span' + (v >= 1e12 ? '' : ' class="muted"') + '>' + fmtCap(v) + '</span>' + (c ? ' <span class="cons" title="증권사 영업이익 전망 있음">전망</span>' : '');
+  return '<span' + (v >= CAP_MIN ? '' : ' class="muted"') + '>' + fmtCap(v) + '</span>' + (c ? ' <span class="cons" title="증권사 영업이익 전망 있음">전망</span>' : '');
 }
 function setCapHint() {
   const h = document.getElementById('capHint'); if (!h) return;
