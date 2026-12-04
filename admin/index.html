@@ -286,10 +286,8 @@ tr.day td small { font-weight: 500; color: #6b7280; margin-left: 8px; }
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="/admin/journal.js"></script>
-<script src="/admin/rules.js"></script>
-<script src="/admin/growth.js"></script>
-<script src="/admin/backtest.js"></script>
+<script>/* 캐시 무시: 10분 단위 버전 번호를 붙여 새 보고서·기록이 바로 보이게 (순서 유지 위해 document.write) */
+(function () { var v = Math.floor(Date.now() / 6e5); ['journal', 'rules', 'growth', 'backtest'].forEach(function (n) { document.write('<script src="/admin/' + n + '.js?v=' + v + '"><\/script>'); }); })();</script>
 <script src="/assets/auth-config.js"></script>
 <script src="/assets/auth.js"></script>
 <script>
