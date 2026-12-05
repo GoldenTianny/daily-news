@@ -37,6 +37,15 @@ var TRADES = [
     sell: null, out: null, why: '', target: 40150, exitPlan: '2026-12-11', note: '1:2 · 권리락 12/14 · 신주 상장 2027-01-08 · 12/11(권리부 마지막 날) 종가 전량, 그 전 40,150 자동 매도' }
 ];
 
+// 전략 점검 규칙 (12/5 사용자 결정) — 감정이 아니라 숫자로 판단
+var CHECKS = [
+  ['실전 20건', '완료 20건의 거래당 평균이 +1.5% 미만이면 1종목 상한 33% → 20%'],
+  ['실전 40건', '완료 40건의 거래당 평균이 0% 이하면 신규 매수 중단 · 원인 분석 뒤 재개 여부 결정'],
+  ['계좌 낙폭 −20%', '고점 대비 −20%면 1종목 상한 33% → 20%'],
+  ['계좌 낙폭 −30%', '고점 대비 −30%면 1종목 상한 → 10% (매수 중단은 하지 않음 — 중단하면 회복할 수단이 없어져 손실이 굳음)'],
+  ['새 고점', '계좌가 새 고점을 넘으면 상한 33%로 복귀'],
+  ['각오할 것', '11년 중 가장 긴 침체: 2022.7 → 2023.5 약 10개월(바닥 −38%, 2022.10). 2026.5 고점 뒤로도 −30%(7월)까지 빠진 뒤 아직 회복 중']
+];
 // 원칙상 신호였지만 사지 않은 건 — 나중에 결과를 채워 "건너뛴 판단"도 검증
 var SKIPPED = [
   { name: 'HLB이노베이션', code: '024850', pub: '2026-12-03', ratio: 0.05, record: '2026-12-18', why: '배정 비율이 작음(0.05주) — 사용자 결정', note: '시총 6,919억 · 공시일 +3.8%' },
@@ -91,6 +100,7 @@ function render(box) {
     + SKIPPED.map(function (t) { return '<tr><td><b>' + esc(t.name) + '</b></td><td>' + rat(t.ratio) + '</td><td>' + md(t.pub) + '</td><td>' + md(t.record) + '</td><td class="memo">' + esc(t.why) + '</td><td class="memo">' + esc(t.note) + '</td></tr>'; }).join('')
     + '</table></div><p class="ev-note">12/5 재검증(현실 기준)에서는 작은 비율도 평균 +2~4%로 플러스였어요 — 건너뛴 판단이 맞았는지 권리락 전날 가격으로 확인해 채워요.</p></div>';
 
+  h += '<div class="card"><h2>전략 점검 규칙 <span class="cnt">12/5 결정</span></h2><div class="ev-wrap"><table class="ev-t ev-rule">' + CHECKS.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td class="memo">' + esc(r[1]) + '</td></tr>'; }).join('') + '</table></div><p class="ev-note">11년 시뮬레이션: 최악의 시점(2022.7 고점)에 3,000만 원으로 시작했어도 그대로 운용하면 2023년 말 3,815만 원(+27%, 최저 2,061만 원). 낙폭 단계 축소를 쓰면 최저 2,207만 원 · 3,881만 원. 「−30%에서 매수 중단」은 2,335만 원에서 멈춰 회복하지 못함 → 중단 대신 비중 축소.</p></div>';
   h += '<div class="card"><h2>지금 운용 규칙</h2><div class="ev-wrap"><table class="ev-t ev-rule">'
     + RULE.now.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td class="memo">' + esc(r[1]) + '</td></tr>'; }).join('')
     + '<tr><td>다음 검토</td><td class="memo">' + esc(RULE.candidate) + '</td></tr></table></div></div>';
@@ -98,7 +108,7 @@ function render(box) {
 }
 
 root.EventLog = {
-  TRADES: TRADES, SKIPPED: SKIPPED, RULE: RULE,
+  TRADES: TRADES, SKIPPED: SKIPPED, RULE: RULE, CHECKS: CHECKS,
   mount: function (box) {
     if (!document.getElementById('ev-css')) { var st = document.createElement('style'); st.id = 'ev-css'; st.textContent = CSS; document.head.appendChild(st); }
     var done = false;
