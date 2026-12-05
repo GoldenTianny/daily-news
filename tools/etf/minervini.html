@@ -231,7 +231,7 @@
     <div class="toolbar capbar">
       <span class="muted" style="font-size:12.5px">종목 거르기</span>
       <button class="chip" data-capf="1" type="button" title="시가총액 9천억 원 이상만 (기준일 시총)">시총 9천억↑</button>
-      <button class="chip" data-consf="1" type="button" title="12개월 선행 EPS(Fwd EPS)가 90일 전보다 10% 이상 오른 종목만 (증권사 전망이 없는 종목은 빠짐)">Fwd EPS 90일 +10%↑</button>
+      <button class="chip" data-consf="1" type="button" title="12개월 선행 EPS(Fwd EPS)가 90일 전보다 20% 이상 오른 종목만 (증권사 전망이 없는 종목은 빠짐 · 12/5 기준 변경)">Fwd EPS 90일 +20%↑</button>
       <span class="muted" style="font-size:12px" id="capHint"></span>
     </div>
     <details>
@@ -356,7 +356,7 @@ async function readParquet(url) {
   return hyparquet.parquetReadObjects({ file: await r.arrayBuffer() });
 }
 // ===== 시총 · Fwd EPS 필터 (12/3 백테스트: 시총 9천억↑ + 90일 Fwd EPS +10%↑ 돌파 — 0.5R 운용 +29% → +47%, 최대 하락 −7.6% → −6.6%) =====
-const FEPS_MIN = 0.10;   // 90일 전 대비 Fwd EPS +10%
+const FEPS_MIN = 0.20;   // 90일 전 대비 Fwd EPS +20% (12/5 변경 — 11년 백테스트: +10% 누적 +95% → +20% +176%)
 const CAP_MIN = 9e11;   // 9천억 원
 let CAPF = false, CONSF = false, CAPDATA = null;   // CAPDATA = { mcap: Map(code→원), fe: Map(code→90일 Fwd EPS 변화) } (기준일 기준) · CONSF = Fwd EPS 필터
 try { CAPF = localStorage.getItem('gj-mv-capf') === '1'; CONSF = localStorage.getItem('gj-mv-fepsf') === '1'; } catch (e) {}
