@@ -8,18 +8,22 @@
 // 지금 운용 규칙 (12/5 기준 — 11년 검증 뒤 확정 예정)
 var RULE = {
   now: [
-    ['매수', '공시 다음 거래일(D+1) 종가 · 1건당 이벤트 계좌의 약 10%(약 300만 원)'],
+    ['계좌', '3,000만 원 (메인 추세매매 계좌와 별도) — 12/5 사용자 결정'],
+    ['대상', '무상증자 공시 전부 · 시총·배정 비율 제한 없음 (11년 검증: 모든 구간 플러스, 거를수록 돈이 덜 일함)'],
+    ['매수', '공시 2거래일 뒤(D+2) 종가 · 금요일 공시면 화요일'],
+    ['비중', '보유 종목 수로 똑같이 나눔 · 1종목 최대 33% (1개면 33%, 2개면 33%씩, 3개 이상이면 균등) · 새로 살 때와 팔 때마다 같은 금액으로 다시 맞춤'],
     ['익절', '매수가 +15% 장중 도달 시 전량 (키움 자동감시 주문)'],
     ['못 닿으면', '권리부 마지막 날(권리락 전날) 종가 전량 — 신주가 묶이지 않게'],
     ['손절', '없음 (백테스트: 손절을 넣으면 나빠짐)'],
-    ['최대 종목', '10종목 · 꽉 차면 새 신호 건너뜀']
+    ['최대 종목', '10종목 · 꽉 차면 새 신호 건너뜀 (수익률 최저 교체는 11년 내내 더 나빴음)']
   ],
-  candidate: 'D+2 종가 매수 · 1:1은 낮추거나 제외 · 최대 7종목(1건 약 14%) — 2016~2020 공시 목록으로 11년 검증 뒤 결정',
-  // 백테스트 기대치 (2021~2026.4, 410건, 비용 0.5%, 신주 안 묶이는 현실 기준) — 관리자 🧪 2026-12-05 기록 11~17번
+  candidate: '계좌가 1억 가까이 커지면 시총 하한(300~500억)·거래대금 조건 추가 검토 · 실전 20~30건 뒤 백테스트와 비교',
+  // 백테스트 기대치 (2015~2026.4, 748건, 비용 0.5%, 신주 안 묶이는 현실 기준) — 관리자 🧪 2026-12-05 기록 18~22번
   bench: [
-    { name: '지금 규칙 (D+1 · +15% · 권리부 마지막 날)', avg: 2.7, win: 60 },
-    { name: '후보 (D+2 · +15% · 권리부 마지막 날)', avg: 3.5, win: 64 }
-  ]
+    { name: '거래당 (D+2 · +15% · 권리부 마지막 날)', avg: 3.7, win: 65 },
+    { name: '이전 규칙 (D+1 · +15%)', avg: 3.2, win: 62 }
+  ],
+  port: '운용(1종목 최대 33%): 11년 연 +75% · 최대 낙폭 −38% · 최악의 해 2022 −16% — 비용·체결·우연을 감안한 현실 기대 연 +30~40%, 낙폭 −40% 안팎'
 };
 
 var TRADES = [
@@ -63,7 +67,7 @@ function render(box) {
   var cls = function (v) { return v > 0 ? 'ev-up' : v < 0 ? 'ev-dn' : ''; };
 
   var h = '<div class="card"><h2>🎁 이벤트 계좌 (무상증자) <span class="cnt">메인 계좌와 별도 · 실전 ' + done.length + '건 완료 · 보유 ' + open.length + '</span></h2>'
-    + '<div class="ev-lead">실전 기록을 쌓아 백테스트 기대치와 비교해요. 30건쯤 모이면 실전 평균이 백테스트의 절반 이상인지 보고 비중(1건 10% → 14%)을 정해요. 건너뛴 신호도 결과를 채워 "건너뛴 판단"이 맞았는지 확인해요.</div>'
+    + '<div class="ev-lead">실전 기록을 쌓아 백테스트 기대치와 비교해요. 12/5부터 규칙: D+2 종가 매수 · 1종목 최대 33% 균등 · +15% 익절 · 권리부 마지막 날 매도. 건너뛴 신호도 결과를 채워 "건너뛴 판단"이 맞았는지 확인해요.</div>'
     + '<div class="ev-kpi"><div><span>완료 건수</span><b>' + done.length + '건</b></div>'
     + '<div><span>승률</span><b>' + (done.length ? Math.round(wins / done.length * 100) : 0) + '%</b></div>'
     + '<div><span>거래당 평균 (비용 전)</span><b class="' + cls(avg) + '">' + pct(avg) + '</b></div>'
@@ -72,7 +76,7 @@ function render(box) {
     + '<div class="ev-wrap"><table class="ev-t"><tr><th>비교</th><th>거래당 평균</th><th>승률</th></tr>'
     + '<tr><td><b>실전 (' + done.length + '건)</b></td><td class="n ' + cls(avg) + '">' + pct(avg) + '</td><td class="n">' + (done.length ? Math.round(wins / done.length * 100) : 0) + '%</td></tr>'
     + RULE.bench.map(function (b) { return '<tr><td>백테스트: ' + esc(b.name) + '</td><td class="n">+' + b.avg.toFixed(1) + '%</td><td class="n">' + b.win + '%</td></tr>'; }).join('')
-    + '</table></div><p class="ev-note">백테스트는 2021~2026.4 410건, 비용 0.5% 차감·신주 안 묶이는 현실 기준(관리자 🧪 2026-12-05 기록 11~17번). 실전은 아직 표본이 적어 숫자가 크게 흔들려요.</p></div>';
+    + '</table></div><p class="ev-note">백테스트는 2015~2026.4 748건, 비용 0.5% 차감·신주 안 묶이는 현실 기준(관리자 🧪 2026-12-05 기록 18~22번). ' + esc(RULE.port) + '. 실전은 아직 표본이 적어 숫자가 크게 흔들려요. 12/4까지 매수한 건(슈피겐 포함)은 이전 규칙(D+1 · 1건 약 10%).</p></div>';
 
   if (open.length) h += '<div class="card"><h2>보유 중</h2><div class="ev-wrap"><table class="ev-t"><tr><th>종목</th><th>비율</th><th>공시</th><th>매수</th><th>수량</th><th>평단</th><th>투입</th><th>+15% 익절가</th><th>청산 예정</th><th>메모</th></tr>'
     + open.map(function (t) { return '<tr><td><b>' + esc(t.name) + '</b></td><td>' + rat(t.ratio) + '</td><td>' + md(t.pub) + '</td><td>' + md(t.buy) + '</td><td class="n">' + t.qty + '</td><td class="n">' + won(t.px) + '</td><td class="n">' + man(t.qty * t.px).replace('+', '') + '</td><td class="n">' + won(t.target || t.px * 1.15) + '</td><td>' + md(t.exitPlan) + ' 종가</td><td class="memo">' + esc(t.note) + '</td></tr>'; }).join('')
@@ -89,7 +93,7 @@ function render(box) {
 
   h += '<div class="card"><h2>지금 운용 규칙</h2><div class="ev-wrap"><table class="ev-t ev-rule">'
     + RULE.now.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td class="memo">' + esc(r[1]) + '</td></tr>'; }).join('')
-    + '<tr><td>후보</td><td class="memo">' + esc(RULE.candidate) + '</td></tr></table></div></div>';
+    + '<tr><td>다음 검토</td><td class="memo">' + esc(RULE.candidate) + '</td></tr></table></div></div>';
   box.innerHTML = h;
 }
 
