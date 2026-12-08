@@ -92,6 +92,14 @@
   }
   .autocomplete .item:hover, .autocomplete .item.active { background: #e8eaf6; }
   .autocomplete .item .highlight { color: #1a237e; font-weight: 700; }
+  .autocomplete .item .ac-code { font-size: 11px; color: #999; margin-left: 6px; }
+  .autocomplete .ac-more { padding: 8px 16px; font-size: 12px; color: #3f51b5; background: #f7f8fc; cursor: pointer; }
+  .search-mode { display: inline-flex; gap: 4px; margin-bottom: 8px; background: #eef0f7; border-radius: 10px; padding: 3px; }
+  .search-mode button {
+    border: 0; background: transparent; padding: 6px 14px; font-size: 13px; border-radius: 8px;
+    color: #555; cursor: pointer; font-family: inherit;
+  }
+  .search-mode button.active { background: white; color: #1a237e; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 
   /* Breadcrumb */
   .breadcrumb {
@@ -357,6 +365,10 @@
   </div>
 
   <!-- Search -->
+  <div class="search-mode" id="searchMode" role="tablist" aria-label="검색 대상">
+    <button type="button" class="active" data-mode="stock" role="tab" aria-selected="true">종목명</button>
+    <button type="button" data-mode="etf" role="tab" aria-selected="false">ETF명</button>
+  </div>
   <div class="search-box">
     <span class="icon">&#128269;</span>
     <input type="text" id="searchInput" placeholder="날짜를 먼저 선택해주세요" autocomplete="off" disabled>
@@ -426,6 +438,8 @@ let currentView = null;
 let acIndex = -1;
 let acFiltered = [];
 let selectedStocks = [];
+let searchMode = 'stock';   // 'stock' 종목명 검색 | 'etf' ETF명 검색
+let ETF_LIST = [];          // [[etfName, etfCode]] — 현재 날짜에 보유내역이 있는 ETF
 
 // ===== DOM =====
 const dateSelect = document.getElementById('dateSelect');
@@ -2075,6 +2089,7 @@ async function loadDateData(date) {
     HOLDINGS = cur.holdings;
     const ETFS = cur.etfs;
     ETFS_CUR = ETFS;
+    ETF_LIST = Object.keys(HOLDINGS).map(c => [ETFS[c] || c, c]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     // holdings(ETF→종목)를 뒤집어 data(종목→ETF)와 names를 즉석 생성
     DATA = {};
     const nameSet = new Set();
@@ -2102,7 +2117,7 @@ async function loadDateData(date) {
     });
 
     searchInput.disabled = false;
-    searchInput.placeholder = '종목명을 입력하세요 (예: 삼성전자, NVIDIA, SK하이닉스)';
+    setSearchPlaceholder();
     searchInput.focus();
 
     renderIntro();
@@ -2556,21 +2571,95 @@ function goBack() {
   history.back();
 }
 
+// ===== SEARCH MODE (종목명 / ETF명) =====
+function setSearchPlaceholder() {
+  if (searchInput.disabled) return;
+  searchInput.placeholder = searchMode === 'etf'
+    ? 'ETF명 또는 코드를 입력하세요 (예: PLUS 고배당주, 타이거 나스닥, 161510)'
+    : '종목명을 입력하세요 (예: 삼성전자, NVIDIA, SK하이닉스)';
+}
+function setSearchMode(mode) {
+  if (mode !== 'stock' && mode !== 'etf') return;
+  searchMode = mode;
+  document.querySelectorAll('#searchMode button').forEach(b => {
+    const on = b.dataset.mode === mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  try { localStorage.setItem('etfSearchMode', mode); } catch (e) {}
+  setSearchPlaceholder();
+  if (searchInput.value.trim()) updateAutocomplete(); else autocompleteEl.style.display = 'none';
+  if (!searchInput.disabled) searchInput.focus();
+}
+document.querySelectorAll('#searchMode button').forEach(b => {
+  b.addEventListener('mousedown', e => e.preventDefault());   // 입력창 포커스 유지
+  b.addEventListener('click', () => setSearchMode(b.dataset.mode));
+});
+try { const m = localStorage.getItem('etfSearchMode'); if (m === 'etf') setSearchMode('etf'); } catch (e) {}
+
+// ETF 브랜드 한글 이름 → 영문 (예: '플러스 고배당' → 'plus 고배당')
+const ETF_BRAND_KO = [
+  ['타이거', 'tiger'], ['코덱스', 'kodex'], ['플러스', 'plus'], ['아리랑', 'plus'], ['라이즈', 'rise'],
+  ['케이비스타', 'rise'], ['쏠', 'sol'], ['솔', 'sol'], ['에이스', 'ace'], ['하나로', 'hanaro'],
+  ['키움', 'kiwoom'], ['코세프', 'kiwoom'], ['타임폴리오', 'timefolio'], ['원큐', '1q'], ['트러스톤', 'truston'],
+  ['마이다스', 'midas'], ['히어로즈', 'heroes'], ['파워', '파워'], ['대신', 'daishin'], ['코액트', 'koact'], ['비엔케이', 'bnk']
+];
+function etfQueryVariants(ql) {
+  const out = [ql];
+  for (const [ko, en] of ETF_BRAND_KO) {
+    if (ql.startsWith(ko)) { out.push(en + ql.slice(ko.length)); out.push((en + ql.slice(ko.length)).replace(/\s+/g, ' ')); }
+  }
+  return Array.from(new Set(out));
+}
+// 공백을 무시한 포함 여부 (예: '나스닥100' ↔ '미국나스닥100')
+const squash = s => s.toLowerCase().replace(/\s+/g, '');
+// ETF명 일치 판정: 입력을 띄어쓰기로 나눈 단어가 모두 이름에 들어 있으면 일치 (예: '타이거 나스닥' → TIGER 미국나스닥100)
+// 반환: 0 정확·코드 일치, 1 접두, 2 포함, 3 단어 모두 포함, 9 불일치
+function etfMatchScore(name, q, etfCode) {
+  const nl = squash(name), code = q.replace(/^a/i, ''), bare = (etfCode || '').replace(/^A/, '');
+  const isCode = /^[a-z]?\d{3,}/i.test(q);
+  if (isCode && bare.startsWith(code)) return 0;
+  let best = 9;
+  for (const v of etfQueryVariants(q.toLowerCase())) {
+    const whole = squash(v), words = v.split(/\s+/).filter(Boolean);
+    if (nl === whole) best = Math.min(best, 0);
+    else if (nl.startsWith(whole)) best = Math.min(best, 1);
+    else if (nl.includes(whole)) best = Math.min(best, 2);
+    else if (words.length > 1 && words.every(w => nl.includes(w))) best = Math.min(best, 3);
+  }
+  if (best === 9 && isCode && bare.includes(code)) best = 1;
+  return best;
+}
+
 // ===== AUTOCOMPLETE =====
 function updateAutocomplete() {
   const q = searchInput.value.trim();
   if (q.length === 0) { autocompleteEl.style.display = 'none'; acFiltered = []; acIndex = -1; return; }
   const ql = q.toLowerCase();
-  // 정확 일치 > 접두 일치 > 포함 순으로 정렬
-  const score = n => { const nl = n.toLowerCase(); return nl === ql ? 0 : nl.startsWith(ql) ? 1 : 2; };
-  acFiltered = NAMES.filter(n => n.toLowerCase().includes(ql))
-    .sort((a, b) => score(a) - score(b) || (a < b ? -1 : 1)).slice(0, 50);
   acIndex = -1;
-  if (acFiltered.length === 0) { autocompleteEl.style.display = 'none'; return; }
-  autocompleteEl.innerHTML = acFiltered.map((n, i) =>
-    '<div class="item" data-idx="' + i + '">' + highlightMatch(n, q) +
-    (NO_ETF.has(n) ? ' <span style="font-size:11px;color:#999;margin-left:6px">ETF 미편입</span>' : '') + '</div>'
-  ).join('');
+  let otherHint = '';
+  if (searchMode === 'etf') {
+    acFiltered = ETF_LIST.map(it => [it, etfMatchScore(it[0], q, it[1])]).filter(x => x[1] < 9)
+      .sort((a, b) => a[1] - b[1] || (a[0][0] < b[0][0] ? -1 : 1)).slice(0, 50).map(x => x[0]);
+    const nStock = NAMES.filter(n => n.toLowerCase().includes(ql)).length;
+    if (nStock) otherHint = '<div class="ac-more" data-switch="stock">종목명에서 \'' + escHtml(q) + '\' 찾기 (' + nStock + '개) &#8594;</div>';
+    autocompleteEl.innerHTML = acFiltered.map((it, i) =>
+      '<div class="item" data-idx="' + i + '">&#128188; ' + highlightMatch(it[0], q) +
+      '<span class="ac-code">' + escHtml(it[1].replace(/^A/, '')) + '</span></div>'
+    ).join('') + otherHint;
+  } else {
+    // 정확 일치 > 접두 일치 > 포함 순으로 정렬
+    const score = n => { const nl = n.toLowerCase(); return nl === ql ? 0 : nl.startsWith(ql) ? 1 : 2; };
+    acFiltered = NAMES.filter(n => n.toLowerCase().includes(ql))
+      .sort((a, b) => score(a) - score(b) || (a < b ? -1 : 1)).slice(0, 50);
+    const nEtf = ETF_LIST.filter(it => etfMatchScore(it[0], q, it[1]) < 9).length;
+    if (nEtf) otherHint = '<div class="ac-more" data-switch="etf">ETF명에서 \'' + escHtml(q) + '\' 찾기 (' + nEtf + '개) &#8594;</div>';
+    autocompleteEl.innerHTML = acFiltered.map((n, i) =>
+      '<div class="item" data-idx="' + i + '">' + highlightMatch(n, q) +
+      (NO_ETF.has(n) ? ' <span style="font-size:11px;color:#999;margin-left:6px">ETF 미편입</span>' : '') + '</div>'
+    ).join('') + otherHint;
+  }
+  if (acFiltered.length === 0 && !otherHint) { autocompleteEl.style.display = 'none'; return; }
   autocompleteEl.style.display = 'block';
   autocompleteEl.querySelectorAll('.item').forEach(el => {
     el.addEventListener('mousedown', function(e) {
@@ -2578,13 +2667,25 @@ function updateAutocomplete() {
       selectItem(parseInt(this.dataset.idx));
     });
   });
+  autocompleteEl.querySelectorAll('.ac-more').forEach(el => {
+    el.addEventListener('mousedown', function(e) { e.preventDefault(); setSearchMode(this.dataset.switch); });
+  });
 }
 
 function selectItem(idx) {
   if (idx < 0 || idx >= acFiltered.length) return;
-  const name = acFiltered[idx];
   autocompleteEl.style.display = 'none';
-  addStock(name);
+  if (searchMode === 'etf') {
+    const [name, code] = acFiltered[idx];
+    searchInput.value = '';
+    currentView = null;           // 종목에서 들어온 것이 아니므로 경로 표시 없음
+    selectedStocks = [];
+    renderTags();
+    showEtfHoldings(code, name);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  addStock(acFiltered[idx]);
 }
 
 function highlightItem(idx) {
@@ -2601,6 +2702,11 @@ searchInput.addEventListener('keydown', function(e) {
   if (autocompleteEl.style.display === 'none' || acFiltered.length === 0) {
     if (e.key === 'Enter') {
       const q = searchInput.value.trim();
+      if (searchMode === 'etf') {
+        const hit = ETF_LIST.find(it => etfMatchScore(it[0], q, it[1]) === 0);
+        if (hit) { acFiltered = [hit]; selectItem(0); }
+        return;
+      }
       if (DATA[q]) { addStock(q); }
       else {
         const match = NAMES.find(n => n.toLowerCase() === q.toLowerCase());
