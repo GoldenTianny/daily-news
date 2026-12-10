@@ -7,6 +7,8 @@
 정의
 - 주도주: 각 연도 수익률(직전 연말 종가 -> 그해 마지막 종가) 상위 TOPN.
   직전 연말 시가총액 MIN_MCAP 이상. ETF·ETN·스팩·우선주 제외(build_high52.universe_filter).
+  직전 연말에 Fwd EPS(지배) 추정치가 있고 흑자(> 0)인 종목만 — 애널리스트 커버리지가 있어
+  Fwd EPS 변화로 판단할 수 있는 종목으로 한정 (바이오·테마 등 추정 없는 종목 제외).
 - 차트 구간: 전년 7월 1일 ~ 그해 12월 31일. MA·52주 고점은 그 전 이력까지 써서 계산.
 - 첫 신고가 돌파일: 전년 10월 1일 ~ 그해 고점일 사이에 종가가 직전 250거래일 최고 종가를 처음 넘은 날.
 
@@ -57,6 +59,7 @@ def main():
     days = P.index
     hi = P.rolling(250, min_periods=200).max().shift(1)
 
+    F = piv(load('feps'), 'eps')
     picks = {}
     for y in range(FIRST_YEAR, days[-1].year + 1):
         ys = days[days.year == y]
@@ -65,11 +68,11 @@ def main():
         prev_end = days[days < ys[0]][-1]
         ret = P.loc[ys[-1]] / P.loc[prev_end] - 1
         mc0 = M.loc[:prev_end].iloc[-1].reindex(ret.index)
-        top = ret[mc0 >= MIN_MCAP].dropna().sort_values(ascending=False).head(TOPN)
+        e0 = F.loc[:prev_end].tail(25).ffill().iloc[-1].reindex(ret.index)   # 직전 연말 Fwd EPS
+        top = ret[(mc0 >= MIN_MCAP) & (e0 > 0)].dropna().sort_values(ascending=False).head(TOPN)
         picks[y] = [(i + 1, c, float(r)) for i, (c, r) in enumerate(top.items())]
 
     codes = {c for v in picks.values() for _, c, _ in v}
-    F = piv(load('feps').query('code in @codes'), 'eps')
     R = piv(load('rs').query('code in @codes'), 'rs')
     MV = piv(load('minervini', ['date', 'code', 'pass_n']).query('code in @codes'), 'pass_n')
     P = P[sorted(codes)]; hi = hi[sorted(codes)]
