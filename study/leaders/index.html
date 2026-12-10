@@ -101,7 +101,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
 <div class="container">
   <div class="box">
     <h2>무엇을 보나</h2>
-    <p>2016년부터 해마다 <b>연간 수익률 상위 10종목</b>을 골랐습니다. 단, <b>랠리 시작 시점의 시가총액이 9,000억 이상</b>인 종목만입니다(랠리 시작 = 전년 7월~그해 고점 사이 최저 종가일). ETF·스팩·우선주는 뺐고, Fwd EPS 추정이 없는 종목도 포함해 <span class="noeps">EPS 없음</span>으로 표시했습니다.</p><p style="margin-top:6px">주도주의 흐름은 보통 3년에 걸치므로 차트는 <b>전년 1월 ~ 다음 해 12월</b>입니다. 베이지 배경이 주도한 해, <b style="color:#2e7d32">▲</b>가 랠리 시작, 회색 점선이 그해 첫 52주 신고가 돌파일입니다. 가격 아래 주황색 패널은 <b>12개월 선행 EPS(지배) 추이</b>입니다.</p>
+    <p>2016년부터 해마다 <b>연간 수익률 상위 10종목</b>을 골랐습니다. 단, <b>랠리 시작 시점의 시가총액이 9,000억 이상</b>인 종목만입니다(랠리 시작 = 전년 7월~그해 고점 사이 최저 종가일). ETF·스팩·우선주는 뺐고, Fwd EPS 추정이 없는 종목도 포함해 <span class="noeps">EPS 없음</span>으로 표시했습니다.</p><p style="margin-top:6px">주도주의 흐름은 보통 3년에 걸치므로 차트는 <b>전년 1월 ~ 다음 해 12월</b>입니다. 베이지 배경이 주도한 해, <b style="color:#2e7d32">▲</b>가 랠리 시작, 회색 점선이 그해 첫 52주 신고가 돌파일입니다. 주황색 굵은 선은 <b>12개월 선행 EPS(지배) 추이</b>로 오른쪽 축 기준입니다(흑자 구간은 가격처럼 로그 축이라 기울기로 증가 속도를 비교할 수 있습니다).</p>
     <ul>
       <li>매수 타이밍마다 <b>Fwd EPS 30·90일 변화</b>(추정이 있는 종목)를 RS·이평 위치와 나란히 비교할 수 있습니다.</li>
       <li>그래서 정답 타이밍을 정해두지 않고, <b>차트에서 직접 매수 타이밍을 짚어 기록</b>하는 연구 노트로 만들었습니다.</li>
@@ -179,8 +179,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
 
   function drawChart(box, D, meta, key, onMark) {
     box.replaceChildren();
-    const W = Math.max(300, box.clientWidth || 600), PH = W < 500 ? 200 : 240, EH = W < 500 ? 70 : 85, GAP = 16, m = { t: 10, r: 8, b: 22, l: 52 };
-    const PB = m.t + PH, ET = PB + GAP, EB = ET + EH, H = EB + m.b;
+    const W = Math.max(300, box.clientWidth || 600), PH = W < 500 ? 230 : 280, m = { t: 10, r: 46, b: 22, l: 52 };
+    const PB = m.t + PH, EB = PB, H = PB + m.b;
+    const d3ticks = (a, b) => { const span = b - a, step0 = span / 4, p = 10 ** Math.floor(Math.log10(Math.max(step0, 1e-9))); const step = [1, 2, 5, 10].map((k) => k * p).find((k) => k >= step0) || p * 10; const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(v); return out; };
     const n = D.c.length;
     const vals = D.c.concat(D.m50, D.m200).filter((v) => v);
     const lo = Math.log(Math.min(...vals) * 0.95), hi = Math.log(Math.max(...vals) * 1.05);
@@ -207,22 +208,25 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
       const t = sv('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#889' }); t.textContent = d.slice(2, 4) + '.' + d.slice(4, 6); svg.append(t);
     } });
     const path = (arr, color, w) => { let s = ''; arr.forEach((v, i) => { if (v) s += (s && arr[i - 1] ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }); svg.append(sv('path', { d: s, fill: 'none', stroke: color, 'stroke-width': w })); };
-    path(D.m200, '#c9a227', 1); path(D.m50, '#8fb0d8', 1); path(D.c, '#1f3b57', 1.4);
-    // Fwd EPS 패널
-    svg.append(sv('rect', { x: m.l, y: ET, width: W - m.l - m.r, height: EH, fill: 'none', stroke: '#e5e8ef' }));
+    path(D.m200, '#a9adb5', 1); path(D.m50, '#8fb0d8', 1); path(D.c, '#1f3b57', 1.4);
+    // Fwd EPS: 가격 차트에 겹쳐 그림(오른쪽 축)
     const ev = D.e.filter((v) => v !== null);
-    const elab = sv('text', { x: m.l + 4, y: ET + 11, 'font-size': 10, 'font-weight': 700, fill: '#e07b00' }); elab.textContent = 'Fwd EPS'; svg.append(elab);
     if (ev.length) {
-      let emn = Math.min(...ev), emx = Math.max(...ev); if (emn > 0) emn = Math.min(emn, emx * 0.6); if (emx === emn) emx = emn + 1;
-      const pad = (emx - emn) * 0.1; emn -= pad; emx += pad;
-      const YE = (v) => ET + 4 + (1 - (v - emn) / (emx - emn)) * (EH - 8);
-      if (emn < 0 && emx > 0) svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: YE(0), y2: YE(0), stroke: '#bbb', 'stroke-dasharray': '3 3' }));
-      [emx - pad, emn + pad].forEach((v) => { const t = sv('text', { x: m.l - 4, y: YE(v) + 3, 'text-anchor': 'end', 'font-size': 10, fill: '#c77700' }); t.textContent = Math.round(v).toLocaleString('ko-KR'); svg.append(t); });
+      let emn = Math.min(...ev), emx = Math.max(...ev); if (emx === emn) { emx += Math.abs(emx) * 0.1 + 1; emn -= Math.abs(emn) * 0.1 + 1; }
+      const logE = emn > 0;   // 모두 흑자면 가격처럼 로그 축 → 기울기(증가율)를 가격과 비교 가능
+      let pad;
+      if (logE) { emn *= 0.92; emx *= 1.08; pad = 0; } else { pad = (emx - emn) * 0.08; emn -= pad; emx += pad; }
+      const YE = logE ? (v) => m.t + (1 - (Math.log(v) - Math.log(emn)) / (Math.log(emx) - Math.log(emn))) * (PB - m.t)
+                      : (v) => m.t + (1 - (v - emn) / (emx - emn)) * (PB - m.t);
+      if (emn < 0 && emx > 0) svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: YE(0), y2: YE(0), stroke: '#e07b00', 'stroke-dasharray': '2 3', opacity: 0.6 }));
+      let et = d3ticks(emn + pad, emx - pad);
+      if (logE) { et = []; for (let p = Math.floor(Math.log10(emn)); p <= Math.ceil(Math.log10(emx)); p++) for (const k of [1, 2, 5]) { const v = k * 10 ** p; if (v >= emn && v <= emx) et.push(v); } if (et.length > 5) et = et.filter((_, j) => j % 2 === 0); if (!et.length) et = [Math.round(Math.sqrt(emn * emx))]; }
+      et.forEach((v) => { const t = sv('text', { x: W - m.r + 4, y: YE(v) + 3, 'font-size': 10, fill: '#c77700' }); t.textContent = Math.round(v).toLocaleString('ko-KR'); svg.append(t); });
       let es = ''; D.e.forEach((v, i) => { if (v !== null) es += (es && D.e[i - 1] !== null ? 'L' : 'M') + X(i).toFixed(1) + ' ' + YE(v).toFixed(1); });
-      svg.append(sv('path', { d: es, fill: 'none', stroke: '#e07b00', 'stroke-width': 1.5 }));
+      svg.append(sv('path', { d: es, fill: 'none', stroke: '#e07b00', 'stroke-width': 2, opacity: 0.9 }));
       marksEps = (i) => (D.e[i] !== null ? YE(D.e[i]) : null);
     } else {
-      const t = sv('text', { x: (m.l + W - m.r) / 2, y: ET + EH / 2 + 4, 'text-anchor': 'middle', 'font-size': 11, fill: '#aab' }); t.textContent = 'Fwd EPS 추정 없음'; svg.append(t);
+      const t = sv('text', { x: W - m.r, y: m.t + 12, 'text-anchor': 'end', 'font-size': 11, fill: '#c77700' }); t.textContent = 'Fwd EPS 추정 없음'; svg.append(t);
     }
     if (meta.brk) { const bi = D.d.indexOf(meta.brk.replace(/-/g, '')); if (bi >= 0) svg.append(sv('line', { x1: X(bi), x2: X(bi), y1: m.t, y2: EB, stroke: '#999', 'stroke-dasharray': '4 3' })); }
     if (meta.start) { const si = D.d.indexOf(meta.start.replace(/-/g, '')); if (si >= 0) { const px = X(si), py = Y(D.c[si]) + 6; svg.append(sv('path', { d: `M${px} ${py} l-5 9 h10 z`, fill: '#2e7d32' })); } }
@@ -233,7 +237,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
       svg.append(sv('circle', { cx: X(i), cy: Y(D.c[i]), r: 8, fill: 'none', stroke: col, 'stroke-width': 2.4 }));
       const t = sv('text', { x: X(i), y: Y(D.c[i]) + 22, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: col }); t.textContent = j + 1; svg.append(t);
       const ey = marksEps(i); if (ey !== null) svg.append(sv('circle', { cx: X(i), cy: ey, r: 4, fill: col }));
-      svg.append(sv('line', { x1: X(i), x2: X(i), y1: PB, y2: EB, stroke: col, 'stroke-width': 1, opacity: 0.35 }));
     });
     const vline = sv('line', { y1: m.t, y2: EB, stroke: '#3f51b5', 'stroke-width': 1, opacity: 0 }); svg.append(vline);
     const tip = el('div', { class: 'tip' });
@@ -280,7 +283,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
     if (meta.has_eps === false) hd.append(el('span', { class: 'noeps' }, 'EPS 없음'));
     hd.append(el('span', { class: 'meta' }, [meta.ind, meta.start ? '랠리 시작 ' + meta.start + ' (시총 ' + mcTxt(meta.start_mc) + ')' : '', meta.brk ? '첫 신고가 ' + meta.brk : ''].filter(Boolean).join(' · ')));
     const lg = el('div', { class: 'legend' });
-    lg.innerHTML = '<i style="border-color:#1f3b57"></i>종가 <i style="border-color:#8fb0d8"></i>50일선 <i style="border-color:#c9a227"></i>200일선 <i style="border-color:#999;border-top-style:dashed"></i>첫 신고가 돌파 <b style="color:#2e7d32;margin-left:8px">▲</b> 랠리 시작 <i style="border-color:#e07b00"></i>Fwd EPS(아래)';
+    lg.innerHTML = '<i style="border-color:#1f3b57"></i>종가 <i style="border-color:#8fb0d8"></i>50일선 <i style="border-color:#a9adb5"></i>200일선 <i style="border-color:#999;border-top-style:dashed"></i>첫 신고가 돌파 <b style="color:#2e7d32;margin-left:8px">▲</b> 랠리 시작 <i style="border-color:#e07b00;border-top-width:3px"></i>Fwd EPS(오른쪽 축)';
     const cbox = el('div', { class: 'chart' });
     const tbl = el('div', { class: 'snap' });
     card.append(hd, lg, cbox, tbl);
