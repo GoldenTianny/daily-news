@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>주도주 연구 | 가좌버핏 스터디</title>
-<meta name="description" content="Fwd EPS가 있는 연도별 주도주 차트에서 직접 매수 타이밍을 짚고, 그날의 RS·미너비니·시총·Fwd EPS 변화를 스냅샷으로 기록하는 연구 노트.">
+<meta name="description" content="연도별 주도주(랠리 시작 시총 9,000억 이상) 3년 차트에서 직접 매수 타이밍을 짚고, 그날의 RS·미너비니·시총·Fwd EPS 변화를 스냅샷으로 기록하는 연구 노트.">
 <link rel="canonical" href="https://gjbuffet.kr/study/leaders/">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#1a237e">
@@ -47,6 +47,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
 .stock .hd b { font-size: 16px; color: #1a237e; }
 .stock .hd .meta { font-size: 12.5px; color: #778; }
 .stock .hd .ret { font-size: 13px; font-weight: 700; color: #c62828; }
+.noeps { display: inline-block; font-size: 11px; font-weight: 700; color: #8a5a00; background: #fff1cc; border: 1px solid #f0d58a; border-radius: 10px; padding: 0 7px; }
 .chart { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .chart svg { display: block; width: 100%; cursor: crosshair; }
 .chart .tip { position: absolute; top: 2px; left: 6px; font-size: 11.5px; color: #334; background: rgba(255,255,255,.9); border: 1px solid #dde; border-radius: 6px; padding: 2px 6px; pointer-events: none; display: none; }
@@ -100,9 +101,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
 <div class="container">
   <div class="box">
     <h2>무엇을 보나</h2>
-    <p>2016년부터 해마다 <b>연간 수익률 상위 10종목</b>을 골랐습니다. 직전 연말 시가총액 3,000억 이상이면서 <b>Fwd EPS 추정치가 있는 흑자 종목</b>만 대상이고(애널리스트 추정이 없는 바이오·테마주 제외), ETF·스팩·우선주는 뺐습니다. 차트는 전년 7월부터 그해 말까지이고, 베이지 배경이 해당 연도, 회색 점선이 그 구간의 <b>첫 52주 신고가 돌파일</b>입니다.</p>
+    <p>2016년부터 해마다 <b>연간 수익률 상위 10종목</b>을 골랐습니다. 단, <b>랠리 시작 시점의 시가총액이 9,000억 이상</b>인 종목만입니다(랠리 시작 = 전년 7월~그해 고점 사이 최저 종가일). ETF·스팩·우선주는 뺐고, Fwd EPS 추정이 없는 종목도 포함해 <span class="noeps">EPS 없음</span>으로 표시했습니다.</p><p style="margin-top:6px">주도주의 흐름은 보통 3년에 걸치므로 차트는 <b>전년 1월 ~ 다음 해 12월</b>입니다. 베이지 배경이 주도한 해, <b style="color:#2e7d32">▲</b>가 랠리 시작, 회색 점선이 그해 첫 52주 신고가 돌파일입니다.</p>
     <ul>
-      <li>Fwd EPS가 있는 종목으로 한정해, 매수 타이밍마다 <b>Fwd EPS 30·90일 변화</b>를 RS·이평 위치와 나란히 비교할 수 있습니다.</li>
+      <li>매수 타이밍마다 <b>Fwd EPS 30·90일 변화</b>(추정이 있는 종목)를 RS·이평 위치와 나란히 비교할 수 있습니다.</li>
       <li>그래서 정답 타이밍을 정해두지 않고, <b>차트에서 직접 매수 타이밍을 짚어 기록</b>하는 연구 노트로 만들었습니다.</li>
     </ul>
   </div>
@@ -178,7 +179,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
 
   function drawChart(box, D, meta, key, onMark) {
     box.replaceChildren();
-    const W = Math.max(300, box.clientWidth || 600), H = W < 500 ? 210 : 250, m = { t: 10, r: 8, b: 22, l: 52 };
+    const W = Math.max(300, box.clientWidth || 600), H = W < 500 ? 230 : 270, m = { t: 10, r: 8, b: 22, l: 52 };
     const n = D.c.length;
     const vals = D.c.concat(D.m50, D.m200).filter((v) => v);
     const lo = Math.log(Math.min(...vals) * 0.95), hi = Math.log(Math.max(...vals) * 1.05);
@@ -187,7 +188,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
     const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': meta.name + ' 주가 차트' });
     // 해당 연도 음영
     const ys = D.d.findIndex((d) => d.slice(0, 4) === String(meta.year));
-    if (ys >= 0) svg.append(sv('rect', { x: X(ys), y: m.t, width: X(n - 1) - X(ys), height: H - m.t - m.b, fill: '#f6f1e4', opacity: 0.8 }));
+    let ye = -1; for (let k = n - 1; k >= 0; k--) { if (D.d[k].slice(0, 4) === String(meta.year)) { ye = k; break; } }
+    if (ys >= 0) svg.append(sv('rect', { x: X(ys), y: m.t, width: X(ye) - X(ys), height: H - m.t - m.b, fill: '#f6f1e4', opacity: 0.8 }));
     // y 눈금
     const nice = [1, 2, 5];
     const ticks = []; const vmin = Math.exp(lo), vmax = Math.exp(hi);
@@ -198,12 +200,14 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
       const t = sv('text', { x: m.l - 4, y: Y(v) + 3, 'text-anchor': 'end', 'font-size': 10, fill: '#889' }); t.textContent = v.toLocaleString('ko-KR'); svg.append(t);
     }
     // x 눈금(분기 시작)
-    D.d.forEach((d, i) => { if ((d.slice(4, 6) === '01' || d.slice(4, 6) === '04' || d.slice(4, 6) === '07' || d.slice(4, 6) === '10') && (i === 0 || D.d[i - 1].slice(4, 6) !== d.slice(4, 6))) {
+    const months = W < 600 ? ['01', '07'] : ['01', '04', '07', '10'];
+    D.d.forEach((d, i) => { if (months.includes(d.slice(4, 6)) && (i === 0 || D.d[i - 1].slice(4, 6) !== d.slice(4, 6))) {
       const t = sv('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#889' }); t.textContent = d.slice(2, 4) + '.' + d.slice(4, 6); svg.append(t);
     } });
     const path = (arr, color, w) => { let s = ''; arr.forEach((v, i) => { if (v) s += (s && arr[i - 1] ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }); svg.append(sv('path', { d: s, fill: 'none', stroke: color, 'stroke-width': w })); };
     path(D.m200, '#c9a227', 1); path(D.m50, '#8fb0d8', 1); path(D.c, '#1f3b57', 1.4);
     if (meta.brk) { const bi = D.d.indexOf(meta.brk.replace(/-/g, '')); if (bi >= 0) svg.append(sv('line', { x1: X(bi), x2: X(bi), y1: m.t, y2: H - m.b, stroke: '#999', 'stroke-dasharray': '4 3' })); }
+    if (meta.start) { const si = D.d.indexOf(meta.start.replace(/-/g, '')); if (si >= 0) { const px = X(si), py = Y(D.c[si]) + 6; svg.append(sv('path', { d: `M${px} ${py} l-5 9 h10 z`, fill: '#2e7d32' })); } }
     const marks = MARKS[key] || [];
     marks.forEach((mk, j) => {
       const i = D.d.indexOf(mk.d); if (i < 0) return;
@@ -251,9 +255,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
     const key = meta.year + '-' + meta.code;
     const card = el('div', { class: 'stock', id: 's-' + key });
     const hd = el('div', { class: 'hd' });
-    hd.append(el('b', null, meta.rank + '. ' + meta.name), el('span', { class: 'ret' }, (meta.ret > 0 ? '+' : '') + meta.ret + '%'), el('span', { class: 'meta' }, [meta.ind, meta.brk ? '첫 신고가 ' + meta.brk : ''].filter(Boolean).join(' · ')));
+    const mcTxt = (v) => v >= 10000 ? (v / 10000).toFixed(1) + '조' : v.toLocaleString('ko-KR') + '억';
+    hd.append(el('b', null, meta.rank + '. ' + meta.name), el('span', { class: 'ret' }, (meta.ret > 0 ? '+' : '') + meta.ret + '%'));
+    if (meta.has_eps === false) hd.append(el('span', { class: 'noeps' }, 'EPS 없음'));
+    hd.append(el('span', { class: 'meta' }, [meta.ind, meta.start ? '랠리 시작 ' + meta.start + ' (시총 ' + mcTxt(meta.start_mc) + ')' : '', meta.brk ? '첫 신고가 ' + meta.brk : ''].filter(Boolean).join(' · ')));
     const lg = el('div', { class: 'legend' });
-    lg.innerHTML = '<i style="border-color:#1f3b57"></i>종가 <i style="border-color:#8fb0d8"></i>50일선 <i style="border-color:#c9a227"></i>200일선 <i style="border-color:#999;border-top-style:dashed"></i>첫 신고가 돌파';
+    lg.innerHTML = '<i style="border-color:#1f3b57"></i>종가 <i style="border-color:#8fb0d8"></i>50일선 <i style="border-color:#c9a227"></i>200일선 <i style="border-color:#999;border-top-style:dashed"></i>첫 신고가 돌파 <b style="color:#2e7d32;margin-left:8px">▲</b> 랠리 시작';
     const cbox = el('div', { class: 'chart' });
     const tbl = el('div', { class: 'snap' });
     card.append(hd, lg, cbox, tbl);
@@ -277,6 +284,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothi
     const D = cache[y]; const info = INDEX.years.find((v) => v.year === y);
     box.replaceChildren();
     if (info.partial) box.append(el('div', { class: 'box' }, `${y}년은 ${INDEX.updated}까지의 수익률 기준입니다.`));
+    else if (y + 1 > +INDEX.updated.slice(0, 4) - 1) box.append(el('div', { class: 'box' }, `${y + 1}년 차트는 ${INDEX.updated}까지입니다.`));
     const cards = info.stocks.filter((s) => D[s.code]).map((s) => renderStock(Object.assign({ year: y }, s), D[s.code]));
     box.append(...cards);
     cards.forEach((c) => c._redraw());
