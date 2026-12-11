@@ -1932,7 +1932,7 @@ function renderIntro() {
 
   // 편입 비중 감소 TOP 10 — 백테스트(스터디)에서 유일하게 이후 수익률이 시장을 웃돈 목록(되돌림 관찰용)
   html += '<div class="widget"><h3>&#129482; 편입 비중 감소 TOP 10</h3>' +
-    '<div class="sub">' + (off ? off + '영업일 전(' + COMPS[off].date + ') 대비 비중합 변화(%p) · 레버리지·인버스 제외 · <a href="/study/etf-movers/">검증 통계 보기</a>' : '비교할 과거 데이터가 없습니다') + '</div>';
+    '<div class="sub">' + (off ? off + '영업일 전(' + COMPS[off].date + ') 대비 비중합 변화(%p) · 레버리지·인버스 제외' : '비교할 과거 데이터가 없습니다') + '</div>';
   const maxDn = topDn.length ? Math.abs(topDn[0][1]) : 0;
   topDn.forEach((t, i) => {
     html += row(i, t[0], '', maxDn ? Math.max(4, Math.abs(t[1]) / maxDn * 56) : 0, 'cold', t[1].toFixed(1) + '%p', 'down');
