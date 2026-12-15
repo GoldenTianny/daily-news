@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<!-- X 영상 서버는 다른 사이트 주소(Referer)가 붙으면 403 → 이 페이지에선 Referer 를 안 보냄 -->
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1a3a6c">
+<title>X 영상 다운로드 · 가좌버핏 관리자</title>
+<link rel="icon" type="image/png" href="/assets/pwa/icon-192.png">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  font-size: 14px; line-height: 1.6; color: #1a1a1a; background: #f0f2f5; min-height: 100vh; }
+.hero { background: linear-gradient(135deg, #1a3a6c 0%, #2a5ca8 100%); color: #fff; padding: 22px 20px 18px; }
+.hero .in { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hero h1 { font-size: 19px; font-weight: 800; }
+.hero .sub { font-size: 12px; opacity: .8; }
+.hero a.home { color: rgba(255,255,255,.85); text-decoration: none; font-size: 12.5px; border: 1px solid rgba(255,255,255,.35); padding: 4px 11px; border-radius: 999px; }
+.hero #authBox { margin-left: auto; }
+.hero .gj-auth .gj-user { background: rgba(255,255,255,.15); color: #fff; }
+.hero .gj-auth .gj-out { color: rgba(255,255,255,.85); }
+.wrap { max-width: 720px; margin: 0 auto; padding: 18px 14px 60px; }
+.card { background: #fff; border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 6px 18px rgba(26,58,108,.05); margin-bottom: 14px; }
+.card h2 { font-size: 15px; color: #1a3a6c; margin-bottom: 10px; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; min-width: 0; padding: 12px 13px; border: 1.5px solid #dfe3e8; border-radius: 10px; font: inherit; font-size: 15px; background: #fff; }
+.row input:focus { outline: none; border-color: #2a5ca8; }
+.btn { padding: 11px 16px; border-radius: 10px; border: none; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  background: linear-gradient(135deg, #1a3a6c, #2a5ca8); color: #fff; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
+.btn.sub { background: #eef1f6; color: #33415c; }
+.btn.green { background: linear-gradient(135deg, #0f7a41, #18a35a); }
+.btn:disabled { opacity: .5; cursor: default; }
+.hint { font-size: 12.5px; color: #7a8598; margin-top: 8px; }
+.msg { padding: 12px 14px; border-radius: 9px; font-size: 13.5px; margin-bottom: 12px; display: none; }
+.msg.on { display: block; }
+.msg.err { background: #fdecec; color: #a5281b; border: 1px solid #f6d2ce; }
+.msg.info { background: #eef4fd; color: #1a3a6c; border: 1px solid #d6e3f7; }
+.gate { text-align: center; padding: 40px 16px; }
+.gate .big { font-size: 40px; margin-bottom: 8px; }
+.gate p { color: #6b7280; margin-bottom: 14px; }
+.meta { font-size: 13px; color: #4b5563; margin-bottom: 12px; }
+.meta b { color: #1a3a6c; }
+.meta .txt { margin-top: 4px; color: #6b7280; white-space: pre-wrap; word-break: break-word; }
+.vid { border-top: 1px solid #eef1f5; padding-top: 14px; margin-top: 14px; }
+.vid:first-of-type { border-top: none; margin-top: 0; padding-top: 0; }
+.vid video { width: 100%; max-height: 420px; border-radius: 10px; background: #000; display: block; margin-bottom: 10px; }
+.qs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.q { padding: 6px 12px; border-radius: 999px; border: 1.5px solid #dfe3e8; background: #fff; color: #33415c; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.q.on { background: #1a3a6c; border-color: #1a3a6c; color: #fff; }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.acts .btn { flex: 1 1 140px; }
+.prog { height: 6px; background: #eef1f6; border-radius: 3px; overflow: hidden; margin-top: 10px; display: none; }
+.prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2a5ca8, #8fb3e8); transition: width .15s; }
+.pt { font-size: 12px; color: #6b7280; margin-top: 4px; min-height: 18px; }
+ul.tips { margin: 0 0 0 18px; font-size: 13px; color: #4b5563; line-height: 1.75; }
+@media (max-width: 600px) { .card { padding: 14px; } .row { flex-wrap: wrap; } .row input { flex: 1 1 100%; } .row .btn { flex: 1; } }
+</style>
+</head>
+<body>
+
+<div class="hero"><div class="in">
+  <a class="home" href="/admin/">← 관리자</a>
+  <div><h1>🎬 X 영상 다운로드</h1><div class="sub">관리자 전용 · 링크 붙여넣고 저장</div></div>
+  <span id="authBox"></span>
+</div></div>
+
+<div class="wrap">
+  <div class="msg" id="msg"></div>
+
+  <div class="card" id="gate">
+    <div class="gate"><div class="big">🔒</div><p id="gateText">확인 중…</p><span id="gateBtn"></span></div>
+  </div>
+
+  <div id="main" style="display:none">
+    <div class="card">
+      <h2>X 게시물 링크</h2>
+      <div class="row">
+        <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://x.com/아이디/status/1234…">
+        <button class="btn sub" id="pasteBtn" type="button">📋 붙여넣기</button>
+        <button class="btn" id="goBtn" type="button">불러오기</button>
+      </div>
+      <div class="hint">X 앱에서 게시물 <b>공유 → 링크 복사</b> 후 붙여넣기. 영상 여러 개인 게시물도 전부 표시.</div>
+    </div>
+
+    <div class="card" id="result" style="display:none"></div>
+
+    <div class="card">
+      <h2>안내</h2>
+      <ul class="tips">
+        <li>PC: <b>💾 다운로드</b> → 다운로드 폴더에 mp4 저장</li>
+        <li>아이폰·안드로이드: <b>📱 사진앱에 저장</b> → 공유창에서 "비디오 저장"</li>
+        <li>안 되면 <b>원본 열기</b> → 영상 길게 누르기 / 우클릭 → 저장</li>
+        <li>비공개·연령제한 게시물은 불러올 수 없음</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/assets/auth-config.js"></script>
+<script src="/assets/auth.js"></script>
+<script>
+(function () {
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+var DATA = null;
+
+function msg(kind, html) { var e = $('msg'); if (!kind) { e.className = 'msg'; e.innerHTML = ''; return; } e.className = 'msg on ' + kind; e.innerHTML = html; }
+function gate(text, withLogin) {
+  $('gate').style.display = ''; $('main').style.display = 'none';
+  $('gateText').textContent = text;
+  $('gateBtn').innerHTML = withLogin ? '<button class="btn" onclick="Auth.login()">👤 구글로 로그인</button>' : '';
+}
+
+/* ---------- 진입: 마스터(사이트 관리자)만 ---------- */
+async function boot() {
+  if (!window.Auth) return gate('로그인 모듈을 불러오지 못했습니다.');
+  Auth.mount($('authBox'));
+  if (!Auth.configured) return gate('로그인 설정이 아직 없습니다.');
+  await Auth.ready;
+  if (!Auth.user) return gate('관리자 로그인 후 사용할 수 있습니다.', true);
+  await (Auth.roleReady || Promise.resolve());
+  if (Auth.role !== 'master') return gate('이 계정에는 사용 권한이 없습니다.');
+  $('gate').style.display = 'none'; $('main').style.display = '';
+  // 주소에 ?url= 로 넘어온 링크 자동 조회 (북마크·공유용)
+  var q = new URLSearchParams(location.search).get('url');
+  if (q) { $('url').value = q; lookup(); }
+}
+
+/* ---------- 조회 ---------- */
+async function lookup() {
+  var url = $('url').value.trim();
+  msg(); $('result').style.display = 'none';
+  if (!/(x|twitter)\.com\/[^/]+\/status(es)?\/\d+/i.test(url)) return msg('err', 'X 게시물 링크가 아닙니다. 예: https://x.com/아이디/status/1234…');
+  $('goBtn').disabled = true; $('goBtn').textContent = '불러오는 중…';
+  try {
+    var r = await Auth.client.functions.invoke('x-video', { body: { url: url } });
+    if (r.error) {
+      var detail = '';
+      try { detail = (await r.error.context.json()).error; } catch (e) {}
+      throw new Error(detail || r.error.message || '조회 실패');
+    }
+    DATA = r.data;
+    if (!DATA.videos || !DATA.videos.length) return msg('info', '이 게시물에는 영상이 없습니다. (사진·글만 있는 게시물)');
+    render();
+  } catch (e) {
+    msg('err', esc(e.message || e));
+  } finally {
+    $('goBtn').disabled = false; $('goBtn').textContent = '불러오기';
+  }
+}
+
+function render() {
+  var d = DATA, h = '';
+  h += '<div class="meta"><b>' + esc(d.author) + '</b>' + (d.fromQuote ? ' · <span style="color:#8a4b00">인용된 게시물의 영상</span>' : '') +
+       (d.text ? '<div class="txt">' + esc(d.text) + '</div>' : '') + '</div>';
+  d.videos.forEach(function (v, i) {
+    h += '<div class="vid" data-i="' + i + '">' +
+      '<video controls playsinline preload="metadata" poster="' + esc(v.thumb) + '" src="' + esc(v.variants[0].url) + '"></video>' +
+      (d.videos.length > 1 ? '<div class="hint" style="margin:0 0 6px">' + v.kind + ' ' + (i + 1) + ' / ' + d.videos.length + '</div>' : '') +
+      '<div class="qs">' + v.variants.map(function (q, k) {
+        return '<button class="q' + (k === 0 ? ' on' : '') + '" data-k="' + k + '">' + esc(q.label) + (k === 0 ? ' · 최고' : '') + '</button>';
+      }).join('') + '</div>' +
+      '<div class="acts">' +
+        '<button class="btn dl">💾 다운로드</button>' +
+        (navigator.canShare ? '<button class="btn green sh">📱 사진앱에 저장</button>' : '') +
+        '<a class="btn sub op" target="_blank" rel="noopener noreferrer" href="' + esc(v.variants[0].url) + '">원본 열기</a>' +
+      '</div>' +
+      '<div class="prog"><i></i></div><div class="pt"></div>' +
+    '</div>';
+  });
+  $('result').innerHTML = h;
+  $('result').style.display = '';
+
+  $('result').querySelectorAll('.vid').forEach(function (box) {
+    var i = +box.dataset.i, v = DATA.videos[i];
+    box.dataset.k = '0';
+    box.querySelectorAll('.q').forEach(function (b) {
+      b.onclick = function () {
+        box.querySelectorAll('.q').forEach(function (x) { x.classList.toggle('on', x === b); });
+        box.dataset.k = b.dataset.k;
+        var u = v.variants[+b.dataset.k].url;
+        box.querySelector('video').src = u;
+        box.querySelector('.op').href = u;
+      };
+    });
+    box.querySelector('.dl').onclick = function () { save(box, false); };
+    var sh = box.querySelector('.sh'); if (sh) sh.onclick = function () { save(box, true); };
+  });
+}
+
+/* ---------- 받기 (진행률 표시) ---------- */
+var cache = {};
+async function fetchFile(box) {
+  var i = +box.dataset.i, k = +box.dataset.k, v = DATA.videos[i], q = v.variants[k];
+  var name = 'X_' + (DATA.screen || 'x') + '_' + DATA.id + (DATA.videos.length > 1 ? '_' + (i + 1) : '') + '_' + q.label + '.mp4';
+  if (cache[q.url]) return cache[q.url];
+  var bar = box.querySelector('.prog'), fill = bar.querySelector('i'), pt = box.querySelector('.pt');
+  bar.style.display = 'block'; fill.style.width = '0';
+  var res = await fetch(q.url, { referrerPolicy: 'no-referrer' });
+  if (!res.ok) throw new Error('영상 서버 응답 오류 (' + res.status + ')');
+  var total = +res.headers.get('content-length') || 0, got = 0, parts = [];
+  var reader = res.body.getReader();
+  for (;;) {
+    var c = await reader.read();
+    if (c.done) break;
+    parts.push(c.value); got += c.value.length;
+    fill.style.width = total ? Math.min(100, got / total * 100).toFixed(1) + '%' : '50%';
+    pt.textContent = (got / 1048576).toFixed(1) + (total ? ' / ' + (total / 1048576).toFixed(1) : '') + ' MB';
+  }
+  fill.style.width = '100%';
+  var file = new File(parts, name, { type: 'video/mp4' });
+  cache[q.url] = file;
+  return file;
+}
+
+async function save(box, share) {
+  var btns = box.querySelectorAll('.acts .btn'), pt = box.querySelector('.pt');
+  btns.forEach(function (b) { b.disabled = true; });
+  try {
+    var file = await fetchFile(box);
+    if (share) {
+      if (!navigator.canShare({ files: [file] })) throw new Error('이 브라우저는 파일 공유를 지원하지 않습니다. 💾 다운로드를 이용하세요.');
+      await navigator.share({ files: [file] });
+      pt.textContent = '✅ 공유창 열림 — "비디오 저장" 선택';
+    } else {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      pt.textContent = '✅ 저장 완료 · ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)';
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') pt.textContent = '취소됨';
+    else pt.textContent = '❌ ' + (e.message || e) + ' → "원본 열기"로 저장해 보세요';
+  } finally {
+    btns.forEach(function (b) { b.disabled = false; });
+  }
+}
+
+/* ---------- 입력 ---------- */
+$('goBtn').onclick = lookup;
+$('url').addEventListener('keydown', function (e) { if (e.key === 'Enter') lookup(); });
+$('pasteBtn').onclick = async function () {
+  try {
+    var t = await navigator.clipboard.readText();
+    if (t) { $('url').value = t.trim(); lookup(); }
+  } catch (e) { $('url').focus(); msg('info', '브라우저가 클립보드 읽기를 막았습니다. 입력칸을 길게 눌러 붙여넣으세요.'); }
+};
+
+boot();
+})();
+</script>
+</body>
+</html>

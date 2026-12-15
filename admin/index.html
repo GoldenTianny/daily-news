@@ -167,6 +167,7 @@ tr.day td small { font-weight: 500; color: #6b7280; margin-left: 8px; }
       <button class="tab" data-tab="growth" id="gTab" style="display:none">🧭 성장 분류</button>
       <button class="tab" data-tab="backtest" id="bTab" style="display:none">🧪 백테스트</button>
       <button class="tab" data-tab="event" id="eTab" style="display:none">🎁 이벤트 계좌</button>
+      <a class="tab" href="/admin/xvideo.html" id="xTab" style="display:none;text-decoration:none">🎬 X 영상 다운로드</a>
     </div>
 
     <!-- 통계 -->
@@ -330,6 +331,7 @@ async function boot() {
     return gate('권한이 없습니다.');
   }
   $('gate').style.display = 'none'; $('main').style.display = '';
+  if (me.role === 'master') $('xTab').style.display = '';   // X 영상 다운로드: 마스터 전용
   setDays(1);   // 기본: 오늘
   if (me.role !== 'master') $('gRole').querySelector('option[value="admin"]').remove();   // 관리자는 부관리자만 지정 가능
   if (window.Journal && (Auth.user.email || '').toLowerCase() === Journal.OWNER_EMAIL) {
@@ -362,7 +364,7 @@ document.getElementById('jSave').addEventListener('click', function () { if (rul
 document.getElementById('jDel').addEventListener('click', function () { if (rules) rules.refresh(); });
 
 /* ---------- 탭 ---------- */
-document.querySelectorAll('.tab').forEach(function (b) {
+document.querySelectorAll('.tab[data-tab]').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('on', x === b); });
     document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('on', p.id === 'p-' + b.dataset.tab); });
